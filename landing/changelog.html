@@ -57,6 +57,27 @@
 
   <div class="version">
     <div class="version-header">
+      <span class="version-num">v0.3.12</span>
+      <span class="version-date">December 5, 2026</span>
+    </div>
+    <div class="group">
+      <div class="group-label"><span class="tag added">Added</span></div>
+      <ul>
+        <li><strong>Antigravity Satellite Orb (Gemini + Claude 5h &amp; Weekly)</strong>: Redesigned the Antigravity orb so the main dual-ring crystal orb shows <strong>Gemini 5-hour and weekly</strong> quotas &amp; reset countdowns (matching Claude and Codex), while a dedicated mini satellite crystal orb at the bottom-right shows <strong>Claude 5-hour and weekly</strong> quotas &amp; compact countdowns across both the main window and floating desktop widgets (with automatic fallback on legacy local RPC builds).</li>
+        <li><strong>Christmas Snow Globe Easter Egg</strong>: Click any floating desktop orb to toggle gentle top-to-bottom snowfall inside the crystal sphere (and Antigravity's Claude satellite orb). Falling snowflakes slowly accumulate a flat snowbank along the bottom while gently melting in equilibrium below the bottom third; click again to turn off snowfall and melt back to zero idle CPU.</li>
+      </ul>
+    </div>
+    <div class="group">
+      <div class="group-label"><span class="tag fixed">Fixed</span></div>
+      <ul>
+        <li><strong>Antigravity 5-Hour vs. Weekly Reset Display</strong>: Split <code>agy -p /usage</code> buckets into separate 5-hour and weekly slots so the main countdown always shows the 5-hour reset timer (switching to <code>WAIT RESET</code> only when weekly quota is exhausted) instead of showing the multi-day weekly timer while 5-hour quota is still available. Normalized epoch-0 (<code>1970-01-01</code>) timestamps on unused buckets to display <code>READY</code>.</li>
+      </ul>
+    </div>
+    <p style="margin-top:12px;color:var(--txt);font-size:14px;">Wishing everyone a Merry Christmas and a Happy New Year! 🎄❄️✨</p>
+  </div>
+
+  <div class="version">
+    <div class="version-header">
       <span class="version-num">v0.3.11</span>
       <span class="version-date">November 28, 2026</span>
     </div>

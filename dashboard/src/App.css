@@ -477,6 +477,100 @@ body.egg-mode .spheres-grid { opacity: 0 !important; pointer-events: none; }
   margin-top: 4px;
 }
 
+/* Satellite mini crystal orb (e.g. Claude quota perched at bottom-right of Antigravity) */
+.orb-satellite {
+  position: absolute;
+  right: -24px;
+  bottom: -10px;
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, rgba(255, 255, 255, 0.08) 0%, rgba(12, 12, 18, 0.88) 65%, rgba(0, 0, 0, 0.96) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 0 16px rgba(0, 0, 0, 0.9),
+    inset 0 -8px 14px rgba(255, 255, 255, 0.10),
+    0 8px 20px rgba(0, 0, 0, 0.85),
+    0 0 18px rgba(251, 146, 60, 0.18);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  overflow: hidden;
+  z-index: 10;
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.35s ease;
+}
+
+.orb-satellite:hover {
+  transform: scale(1.07);
+  box-shadow:
+    inset 0 0 16px rgba(0, 0, 0, 0.9),
+    inset 0 -8px 14px rgba(255, 255, 255, 0.16),
+    0 10px 24px rgba(0, 0, 0, 0.9),
+    0 0 22px rgba(251, 146, 60, 0.32);
+}
+
+.orb-satellite-liquid {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  transition: transform 1.2s cubic-bezier(0.4, 0, 0.2, 1), opacity 1.2s ease;
+}
+
+.orb-satellite-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.orb-satellite-svg circle {
+  transition: stroke-dashoffset 1s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.orb-satellite-timers {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.orb-satellite-timer {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.orb-satellite-timer-sec {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.48rem;
+  font-weight: 700;
+  line-height: 1.05;
+  margin-top: 2px;
+  letter-spacing: 0.02em;
+}
+
+.orb-satellite-specular {
+  position: absolute;
+  top: 5%;
+  left: 14%;
+  width: 72%;
+  height: 40%;
+  border-radius: 50% 50% 18% 18% / 50% 50% 18% 18%;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0) 100%);
+  z-index: 4;
+  pointer-events: none;
+}
+
 /* Glass Specular Reflection */
 .orb-specular {
   position: absolute;
@@ -536,6 +630,18 @@ body.egg-mode .spheres-grid { opacity: 0 !important; pointer-events: none; }
   display: flex;
   justify-content: center;
   align-items: center;
+}
+
+.orb-subtitle-pair {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.orb-pair-sep {
+  margin: 0 5px;
+  color: rgba(255, 255, 255, 0.25);
 }
 
 .orb-reset-credits {

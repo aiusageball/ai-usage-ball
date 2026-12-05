@@ -2,6 +2,17 @@
 
 All notable changes to AI Usage Ball are documented here.
 
+## [0.3.12] — 2026-12-05
+
+### Added
+- **Antigravity Satellite Orb (Gemini + Claude 5h & Weekly)**: Redesigned the Antigravity orb so the main dual-ring crystal orb shows **Gemini 5-hour and weekly** quotas & reset countdowns (matching Claude and Codex), while a dedicated mini satellite crystal orb at the bottom-right shows **Claude 5-hour and weekly** quotas & compact countdowns across both the main window and floating desktop widgets (with automatic fallback on legacy local RPC builds).
+- **Christmas Snow Globe Easter Egg**: Click any floating desktop orb to toggle gentle top-to-bottom snowfall inside the crystal sphere (and Antigravity's Claude satellite orb). Falling snowflakes slowly accumulate a flat snowbank along the bottom while gently melting in equilibrium below the bottom third; click again to turn off snowfall and melt back to zero idle CPU.
+
+### Fixed
+- **Antigravity 5-Hour vs. Weekly Reset Display**: Split `agy -p /usage` buckets into separate 5-hour and weekly slots so the main countdown always shows the 5-hour reset timer (switching to `WAIT RESET` only when weekly quota is exhausted) instead of showing the multi-day weekly timer while 5-hour quota is still available. Normalized epoch-0 (`1970-01-01`) timestamps on unused buckets to display `READY`.
+
+Wishing everyone a Merry Christmas and a Happy New Year! 🎄❄️✨
+
 ## [0.3.11] — 2026-11-28
 
 ### Changed

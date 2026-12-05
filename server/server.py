@@ -210,14 +210,21 @@ state = {
         "available": None,   # None = 尚未探测(前端不显示灰);探测后置 True/False
         "loaded": False,      # 第一次拿到真实数据后置 True(供前端开场动效判断)
         "needsSetup": False,
+        "has_weekly": False,
         "rate_limit_pct": 0.0,
         "rate_limit_pct_secondary": 0.0,
+        "rate_limit_pct_gemini_weekly": 0.0,
+        "rate_limit_pct_claude_weekly": 0.0,
         "status": "NORMAL",
         "status_secondary": "NORMAL",
+        "status_gemini_weekly": "NORMAL",
+        "status_claude_weekly": "NORMAL",
         "reset_time": "",
         "reset_time_secondary": "",
         "resetsAt": "",
         "resetsAt_secondary": "",
+        "resetsAt_gemini_weekly": "",
+        "resetsAt_claude_weekly": "",
         "logs": []
     },
     "claude": {
@@ -307,12 +314,19 @@ def apply_demo_state(force_reset_timers: bool = False) -> None:
     ag["available"] = True
     ag["loaded"] = True
     ag["needsSetup"] = False
+    ag["has_weekly"] = True
     ag["rate_limit_pct_secondary"] = 15.0
+    ag["rate_limit_pct_gemini_weekly"] = 34.0
     ag["rate_limit_pct"] = 28.0
+    ag["rate_limit_pct_claude_weekly"] = 22.0
     ag["status"] = "NORMAL"
     ag["status_secondary"] = "NORMAL"
+    ag["status_gemini_weekly"] = "NORMAL"
+    ag["status_claude_weekly"] = "NORMAL"
     ag["resetsAt_secondary"] = future(1 * 3600 + 52 * 60 + 10, ag.get("resetsAt_secondary", ""))
+    ag["resetsAt_gemini_weekly"] = future(3 * 86400 + 8 * 3600, ag.get("resetsAt_gemini_weekly", ""))
     ag["resetsAt"] = future(4 * 3600 + 5 * 60 + 30, ag.get("resetsAt", ""))
+    ag["resetsAt_claude_weekly"] = future(5 * 86400 + 2 * 3600, ag.get("resetsAt_claude_weekly", ""))
 
     g = state["grok"]
     g["available"] = True
@@ -403,6 +417,14 @@ def clamp_expired_windows():
             ag["rate_limit_pct_secondary"] = 0.0
             ag["status_secondary"] = "NORMAL"
             ag["resetsAt_secondary"] = ""
+        if _iso_in_past(ag.get("resetsAt_gemini_weekly", "")):
+            ag["rate_limit_pct_gemini_weekly"] = 0.0
+            ag["status_gemini_weekly"] = "NORMAL"
+            ag["resetsAt_gemini_weekly"] = ""
+        if _iso_in_past(ag.get("resetsAt_claude_weekly", "")):
+            ag["rate_limit_pct_claude_weekly"] = 0.0
+            ag["status_claude_weekly"] = "NORMAL"
+            ag["resetsAt_claude_weekly"] = ""
 
     # Grok: a passed reset means the cached reading belongs to an old window.
     # Do NOT zero it (that showed a fake 100% remaining and flickered against
@@ -1111,8 +1133,14 @@ def _ag_iso(rt):
     if rt in (None, ""):
         return ""
     if isinstance(rt, (int, float)) or (isinstance(rt, str) and rt.isdigit()):
-        return datetime.fromtimestamp(float(rt), tz=timezone.utc).isoformat()
-    return str(rt)
+        ts = float(rt)
+        if ts <= 0:
+            return ""
+        return datetime.fromtimestamp(ts, tz=timezone.utc).isoformat()
+    s = str(rt).strip()
+    if s.startswith("1970-01-01"):
+        return ""
+    return s
 
 def _ag_worst(models, keyword, exclude=None):
     """Lowest remainingFraction (+ its resetTime) among models whose label contains keyword (and not exclude)."""
@@ -1178,9 +1206,11 @@ def _ag_pick_bucket(buckets):
     return best
 
 def _ag_parse_agy_groups(groups):
-    """Extract (gemini, claude) (remaining_fraction, reset_iso) tuples from `agy -p /usage` groups."""
-    gemini = None
-    claude = None
+    """Extract (gemini_5h, gemini_weekly, claude_5h, claude_weekly) tuples from `agy -p /usage` groups."""
+    gemini_5h = None
+    gemini_weekly = None
+    claude_5h = None
+    claude_weekly = None
 
     def _tighter(cur, cand):
         if cand is None:
@@ -1195,18 +1225,35 @@ def _ag_parse_agy_groups(groups):
         buckets = g.get("buckets") or []
         if not isinstance(buckets, list) or not buckets:
             continue
-        picked = _ag_pick_bucket(buckets)
-        if picked is None:
-            continue
+
+        b_5h = []
+        b_wk = []
+        for b in buckets:
+            if not isinstance(b, dict):
+                continue
+            win = str(b.get("window") or "").strip().lower()
+            bid = str(b.get("id") or "").strip().lower()
+            if win in ("5h", "five_hour", "session") or "5h" in bid:
+                b_5h.append(b)
+            elif win in ("weekly", "7d", "week") or "weekly" in bid:
+                b_wk.append(b)
+
+        slot_5h = _ag_pick_bucket(b_5h) if b_5h else None
+        slot_wk = _ag_pick_bucket(b_wk) if b_wk else None
+        if slot_5h is None and slot_wk is None:
+            slot_5h = _ag_pick_bucket(buckets)
+
         g_name = str(g.get("name") or "").lower()
         bucket_ids = [str((b or {}).get("id") or "").lower() for b in buckets if isinstance(b, dict)]
 
         if "claude" in g_name or any("3p-" in bid for bid in bucket_ids):
-            claude = _tighter(claude, picked)
+            claude_5h = _tighter(claude_5h, slot_5h)
+            claude_weekly = _tighter(claude_weekly, slot_wk)
         elif "gemini" in g_name or "argon" in g_name or any("gemini-" in bid or "argon" in bid for bid in bucket_ids):
-            gemini = _tighter(gemini, picked)
+            gemini_5h = _tighter(gemini_5h, slot_5h)
+            gemini_weekly = _tighter(gemini_weekly, slot_wk)
 
-    return gemini, claude
+    return gemini_5h, gemini_weekly, claude_5h, claude_weekly
 
 def fetch_antigravity_usage_via_agy_cli():
     """Query `agy -p /usage --output-format json` when local language_server hides --csrf_token (2.34+)."""
@@ -1244,13 +1291,16 @@ def fetch_antigravity_usage_via_agy_cli():
     groups = ((payload.get("command") or {}).get("data") or {}).get("groups")
     if not isinstance(groups, list) or not groups:
         return None
-    gemini, claude = _ag_parse_agy_groups(groups)
-    if gemini is None and claude is None:
+    gemini_5h, gemini_weekly, claude_5h, claude_weekly = _ag_parse_agy_groups(groups)
+    if gemini_5h is None and gemini_weekly is None and claude_5h is None and claude_weekly is None:
         return None
     return {
         "source": "agy",
-        "gemini": gemini,
-        "claude": claude,
+        "gemini": gemini_5h or gemini_weekly,
+        "gemini_weekly": gemini_weekly,
+        "claude": claude_5h or claude_weekly,
+        "claude_weekly": claude_weekly,
+        "has_weekly": (gemini_weekly is not None or claude_weekly is not None),
         "plan": "agy CLI",
     }
 
@@ -1268,7 +1318,10 @@ def _ag_extract_from_local_status(status):
     return {
         "source": "local",
         "gemini": gemini,
+        "gemini_weekly": None,
         "claude": claude,
+        "claude_weekly": None,
+        "has_weekly": False,
         "plan": plan,
     }
 
@@ -1277,12 +1330,19 @@ def _ag_mark_offline(needs_setup=False):
     ag["available"] = False
     ag["loaded"] = True
     ag["needsSetup"] = needs_setup
+    ag["has_weekly"] = False
     ag["rate_limit_pct"] = 0.0
     ag["rate_limit_pct_secondary"] = 0.0
+    ag["rate_limit_pct_gemini_weekly"] = 0.0
+    ag["rate_limit_pct_claude_weekly"] = 0.0
     ag["status"] = "OFFLINE"
     ag["status_secondary"] = "OFFLINE"
+    ag["status_gemini_weekly"] = "OFFLINE"
+    ag["status_claude_weekly"] = "OFFLINE"
     ag["resetsAt"] = ""
     ag["resetsAt_secondary"] = ""
+    ag["resetsAt_gemini_weekly"] = ""
+    ag["resetsAt_claude_weekly"] = ""
 
 async def poll_antigravity_local():
     """Poll Antigravity quota via local language_server RPC first, then `agy -p /usage` fallback."""
@@ -1318,38 +1378,51 @@ async def poll_antigravity_local():
                 ok = True
                 source = parsed["source"]
                 gemini = parsed["gemini"]
+                gemini_wk = parsed.get("gemini_weekly")
                 claude = parsed["claude"]
-                state["antigravity"]["available"] = True
-                state["antigravity"]["loaded"] = True
-                state["antigravity"]["needsSetup"] = False
+                claude_wk = parsed.get("claude_weekly")
+                has_weekly = bool(parsed.get("has_weekly"))
+                ag = state["antigravity"]
+                ag["available"] = True
+                ag["loaded"] = True
+                ag["needsSetup"] = False
+                ag["has_weekly"] = has_weekly
 
-                # Third orb:
-                # - outer ring (primary)   = "GEMINI REMAINING" (secondary fields: Gemini)
-                # - inner ring (secondary) = "CLAUDE REMAINING" (primary fields: Claude)
-                if gemini:
-                    g_used = max(0.0, (1.0 - float(gemini[0])) * 100.0)
-                    state["antigravity"]["rate_limit_pct_secondary"] = g_used
-                    state["antigravity"]["resetsAt_secondary"] = _ag_iso(gemini[1])
-                    state["antigravity"]["status_secondary"] = "EXHAUSTED" if g_used >= 100 else "NORMAL"
-                else:
-                    state["antigravity"]["rate_limit_pct_secondary"] = 0.0
-                    state["antigravity"]["resetsAt_secondary"] = ""
-                    state["antigravity"]["status_secondary"] = "NORMAL"
+                # Third orb (4 concentric rings when weekly buckets are exposed, 2 rings on legacy RPC):
+                # - ring 1 (outer)   = Gemini 5h      (secondary fields, for Watch & Team View compatibility)
+                # - ring 2           = Gemini Weekly  (*_gemini_weekly)
+                # - ring 3           = Claude 5h      (primary fields, for Watch compatibility)
+                # - ring 4 (inner)   = Claude Weekly  (*_claude_weekly)
+                def _apply_slot(slot, pct_key, reset_key, status_key):
+                    if slot:
+                        used = max(0.0, (1.0 - float(slot[0])) * 100.0)
+                        ag[pct_key] = used
+                        ag[reset_key] = _ag_iso(slot[1])
+                        ag[status_key] = "EXHAUSTED" if used >= 100 else "NORMAL"
+                    else:
+                        ag[pct_key] = 0.0
+                        ag[reset_key] = ""
+                        ag[status_key] = "NORMAL"
 
-                if claude:
-                    c_used = max(0.0, (1.0 - float(claude[0])) * 100.0)
-                    state["antigravity"]["rate_limit_pct"] = c_used
-                    state["antigravity"]["resetsAt"] = _ag_iso(claude[1])
-                    state["antigravity"]["status"] = "EXHAUSTED" if c_used >= 100 else "NORMAL"
-                else:
-                    state["antigravity"]["rate_limit_pct"] = 0.0
-                    state["antigravity"]["resetsAt"] = ""
-                    state["antigravity"]["status"] = "NORMAL"
+                _apply_slot(gemini, "rate_limit_pct_secondary", "resetsAt_secondary", "status_secondary")
+                _apply_slot(gemini_wk, "rate_limit_pct_gemini_weekly", "resetsAt_gemini_weekly", "status_gemini_weekly")
+                _apply_slot(claude, "rate_limit_pct", "resetsAt", "status")
+                _apply_slot(claude_wk, "rate_limit_pct_claude_weekly", "resetsAt_claude_weekly", "status_claude_weekly")
 
                 plan = parsed.get("plan") or source or "local"
                 timestamp = time.strftime("%H:%M:%S")
-                gpart = f"Gemini {100 - state['antigravity']['rate_limit_pct_secondary']:.0f}%" if gemini else ""
-                cpart = f"Claude {100 - state['antigravity']['rate_limit_pct']:.0f}%" if claude else ""
+                if gemini and gemini_wk:
+                    gpart = f"Gemini {100 - ag['rate_limit_pct_secondary']:.0f}% (wk {100 - ag['rate_limit_pct_gemini_weekly']:.0f}%)"
+                elif gemini:
+                    gpart = f"Gemini {100 - ag['rate_limit_pct_secondary']:.0f}%"
+                else:
+                    gpart = ""
+                if claude and claude_wk:
+                    cpart = f"Claude {100 - ag['rate_limit_pct']:.0f}% (wk {100 - ag['rate_limit_pct_claude_weekly']:.0f}%)"
+                elif claude:
+                    cpart = f"Claude {100 - ag['rate_limit_pct']:.0f}%"
+                else:
+                    cpart = ""
                 parts = " ".join(p for p in (gpart, cpart) if p)
                 msg = f"Antigravity ({plan}): {parts} remaining".strip()
                 if not state["antigravity"]["logs"] or state["antigravity"]["logs"][0]["msg"] != msg:
@@ -1550,10 +1623,16 @@ def _team_status_payload():
 
     claude_remaining = _remaining(state["claude"]["rate_limit_pct"])
     codex_remaining = _remaining(state["codex"]["rate_limit_pct"])
-    # Antigravity's primary orb ring is Gemini, stored in the secondary field — see App.jsx.
+    # Antigravity's primary orb ring is Gemini 5h (gated by Gemini weekly when present), stored in the secondary field — see App.jsx.
     ag_state = state.get("antigravity", {})
     ag_known = ag_state.get("available") is True
-    antigravity_remaining = _remaining(ag_state.get("rate_limit_pct_secondary")) if ag_known else None
+    if ag_known:
+        if ag_state.get("has_weekly") and safe_pct(ag_state.get("rate_limit_pct_gemini_weekly")) >= 100:
+            antigravity_remaining = 0.0
+        else:
+            antigravity_remaining = _remaining(ag_state.get("rate_limit_pct_secondary"))
+    else:
+        antigravity_remaining = None
     grok_state = state.get("grok", {})
     grok_known = grok_state.get("available") is True and grok_state.get("rate_limit_pct") is not None
     grok_remaining = _remaining(grok_state.get("rate_limit_pct")) if grok_known else None
@@ -1979,6 +2058,12 @@ def update_config(body: AppConfigUpdate, request: Request):
             if "rate_limit_pct_secondary" in state[key]:
                 state[key]["rate_limit_pct_secondary"] = 0.0
                 state[key]["resetsAt_secondary"] = ""
+            if "rate_limit_pct_gemini_weekly" in state[key]:
+                state[key]["rate_limit_pct_gemini_weekly"] = 0.0
+                state[key]["resetsAt_gemini_weekly"] = ""
+            if "rate_limit_pct_claude_weekly" in state[key]:
+                state[key]["rate_limit_pct_claude_weekly"] = 0.0
+                state[key]["resetsAt_claude_weekly"] = ""
 
     _notify_config_changed()
     return _config_summary()

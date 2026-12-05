@@ -1,5 +1,5 @@
 export const IS_APP_STORE = import.meta.env.VITE_APP_STORE === 'true';
-export const APP_VERSION = '0.3.11';
+export const APP_VERSION = '0.3.12';
 
 export const CUSTOM_LABELS_STORAGE_KEY = 'aipulse_customLabels';
 
@@ -21,6 +21,7 @@ export function getDefaultOrbLabels(isAppStore = IS_APP_STORE, lang = 'en') {
           title: '工作区',
           primary: '快速配额',
           secondary: '专业配额',
+          quad: { g5h: '快速', gWk: '周', c5h: '专业', cWk: '周' },
         },
         grok: {
           title: '任务助手',
@@ -44,6 +45,7 @@ export function getDefaultOrbLabels(isAppStore = IS_APP_STORE, lang = 'en') {
         title: 'WORKSPACE',
         primary: 'FAST QUOTA',
         secondary: 'PRO QUOTA',
+        quad: { g5h: 'FAST', gWk: 'WK', c5h: 'PRO', cWk: 'WK' },
       },
       grok: {
         title: 'TASK BOT',
@@ -68,6 +70,7 @@ export function getDefaultOrbLabels(isAppStore = IS_APP_STORE, lang = 'en') {
       title: 'ANTIGRAVITY',
       primary: 'GEMINI REMAINING',
       secondary: 'CLAUDE REMAINING',
+      quad: { g5h: 'GEMINI', gWk: 'WK', c5h: 'CLAUDE', cWk: 'WK' },
     },
     grok: {
       title: 'GROK',

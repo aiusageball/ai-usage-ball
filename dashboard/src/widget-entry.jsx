@@ -8,9 +8,11 @@ import { IS_APP_STORE, CUSTOM_LABELS_STORAGE_KEY, getCustomOrbLabels } from './c
 import { LANG_STORAGE_KEY, getInitialLang, useT } from './i18n';
 import {
   formatCountdownHMS,
+  formatCompactCountdown,
   formatClaudePrimaryCountdown,
   formatCodexPrimaryCountdown,
 } from './utils/countdown';
+import { createSnowGlobe } from './utils/snowGlobe';
 import './Widget.css';
 
 const WIDGET_DRAG_THRESHOLD = 6;
@@ -58,22 +60,46 @@ const buildOrbConfig = (orbLabels, t) => ({
   },
   antigravity: {
     color: '#06b6d4',
-    secondaryColor: '#fb923c',
+    secondaryColor: '#67e8f9',
     glowColor: 'rgba(6, 182, 212, 0.4)',
     videoFilter: 'hue-rotate(185deg) saturate(1.8) brightness(1.2)',
     label: orbLabels.antigravity.title,
-    primaryLabel: orbLabels.antigravity.primary,
-    secondaryLabel: orbLabels.antigravity.secondary,
-    hasWeeklySecondary: false,
+    primaryLabel: orbLabels.antigravity.quad.g5h,
+    secondaryLabel: orbLabels.antigravity.quad.gWk,
+    hasWeeklySecondary: true,
     stackLabels: true,
-    getData: (d) => ({
-      percentage: 100 - (d.antigravity?.rate_limit_pct_secondary ?? 0),
-      secondaryPercentage: 100 - (d.antigravity?.rate_limit_pct ?? 0),
-    }),
-    getTimers: (d) => ({
-      timer: formatCountdownHMS(d.antigravity.resetsAt_secondary, t.ready),
-      secondaryTimer: formatCountdownHMS(d.antigravity.resetsAt, t.ready),
-    }),
+    getData: (d) => {
+      const ag = d.antigravity || {};
+      const hasWeekly = ag.has_weekly !== false;
+      const gWkExhausted = hasWeekly && (ag.rate_limit_pct_gemini_weekly >= 100 || ag.status_gemini_weekly === "EXHAUSTED");
+      return {
+        percentage: gWkExhausted ? 0 : (100 - (ag.rate_limit_pct_secondary ?? 0)),
+        secondaryPercentage: hasWeekly ? (100 - (ag.rate_limit_pct_gemini_weekly ?? 0)) : undefined,
+        secondaryColor: hasWeekly ? '#67e8f9' : undefined,
+        primaryLabel: hasWeekly ? orbLabels.antigravity.quad.g5h : orbLabels.antigravity.primary,
+        secondaryLabel: hasWeekly ? orbLabels.antigravity.quad.gWk : undefined,
+        hasWeeklySecondary: hasWeekly,
+        satellite: {
+          color: '#fb923c',
+          secondaryColor: '#fde047',
+          percentage: 100 - (ag.rate_limit_pct ?? 0),
+          secondaryPercentage: hasWeekly ? (100 - (ag.rate_limit_pct_claude_weekly ?? 0)) : undefined,
+          timer: formatCompactCountdown(ag.resetsAt, t.ready),
+          secondaryTimer: hasWeekly ? formatCompactCountdown(ag.resetsAt_claude_weekly, t.ready) : undefined,
+          primaryLabel: hasWeekly ? orbLabels.antigravity.quad.c5h : orbLabels.antigravity.secondary,
+          secondaryLabel: hasWeekly ? orbLabels.antigravity.quad.cWk : undefined,
+          hasWeekly,
+        },
+      };
+    },
+    getTimers: (d) => {
+      const ag = d.antigravity || {};
+      const hasWeekly = ag.has_weekly !== false;
+      return {
+        timer: formatCountdownHMS(ag.resetsAt_secondary, t.ready),
+        secondaryTimer: hasWeekly ? formatCountdownHMS(ag.resetsAt_gemini_weekly, t.ready) : undefined,
+      };
+    },
   },
   grok: {
     color: '#e2e8f0',
@@ -95,7 +121,7 @@ const buildOrbConfig = (orbLabels, t) => ({
 });
 
 /* ── DualRingOrb (self-contained copy for widget isolation) ── */
-const DualRingOrb = ({ color, glowColor, timer, secondaryTimer, percentage, secondaryPercentage, secondaryColor, label, primaryLabel, secondaryLabel, hasWeeklySecondary = false, stackLabels = false, videoFilter, offline = false, appName = null, resetCredits = null, dataLoaded = true, backendUrl = null, needsLogin = false, onNeedsLogin = null, needsDiskAccess = false, onNeedsDiskAccess = null, needsSetup = false, onNeedsSetup = null, criticalPctThreshold = 20, criticalMinThreshold = 30, t = null }) => {
+const DualRingOrb = ({ color, glowColor, timer, secondaryTimer, percentage, secondaryPercentage, secondaryColor, satellite = null, label, primaryLabel, secondaryLabel, hasWeeklySecondary = false, stackLabels = false, videoFilter, offline = false, appName = null, resetCredits = null, dataLoaded = true, backendUrl = null, needsLogin = false, onNeedsLogin = null, needsDiskAccess = false, onNeedsDiskAccess = null, needsSetup = false, onNeedsSetup = null, criticalPctThreshold = 20, criticalMinThreshold = 30, t = null }) => {
   const uid = useId().replace(/:/g, '');
   // Which "fix it" prompt replaces the countdown, if any. Disk access wins
   // over login: when macOS refuses to open Chrome's cookie DB, logging in
@@ -110,7 +136,7 @@ const DualRingOrb = ({ color, glowColor, timer, secondaryTimer, percentage, seco
         : null;
   const hasSecondary = secondaryPercentage !== undefined;
 
-  const isWeeklySecondary = hasWeeklySecondary || secondaryLabel === "WEEKLY REMAINING";
+  const isWeeklySecondary = hasWeeklySecondary || secondaryLabel === "WEEKLY REMAINING" || secondaryLabel === "WK" || secondaryLabel === "周";
   const rawPctSec = hasSecondary ? Math.max(0, Math.min(100, secondaryPercentage)) : 0;
   const isWeeklyExhausted = hasSecondary && isWeeklySecondary && rawPctSec <= 0;
 
@@ -124,6 +150,20 @@ const DualRingOrb = ({ color, glowColor, timer, secondaryTimer, percentage, seco
   const circumferenceSec = 2 * Math.PI * radiusSec;
   const validPctSec = rawPctSec;
 
+  const hasSat = !!satellite;
+  const satColor = satellite?.color || '#fb923c';
+  const satSecColor = satellite?.secondaryColor || '#fde047';
+  const hasSatSec = hasSat && satellite.secondaryPercentage !== undefined;
+  const satRawPct = hasSat ? Math.max(0, Math.min(100, Number.isFinite(satellite.percentage) ? satellite.percentage : 0)) : 0;
+  const satRawSec = hasSatSec ? Math.max(0, Math.min(100, Number.isFinite(satellite.secondaryPercentage) ? satellite.secondaryPercentage : 0)) : 0;
+  const satWeeklyExhausted = hasSatSec && satRawSec <= 0;
+  const satEffPct = satWeeklyExhausted ? 0 : satRawPct;
+  const readyToGoStr = t ? t.readyToGo : "READY TO GO";
+  const readyStr = t ? t.ready : "READY";
+  const satTimer = hasSat
+    ? ((satWeeklyExhausted && (satellite.timer === readyToGoStr || satellite.timer === readyStr)) ? 'WAIT' : satellite.timer)
+    : '';
+
   // 弹出 widget 时如果还没拿到真实数据(percentage 默认按 100% 算),环先保持
   // "空"而不是显示成满环再猛地跳到真实值——跟主界面同一个道理(见 App.jsx)。
   // Offline = no trustworthy reading: keep rings empty rather than showing the last value as live.
@@ -131,6 +171,19 @@ const DualRingOrb = ({ color, glowColor, timer, secondaryTimer, percentage, seco
   const ringPctSec = (dataLoaded && !offline) ? validPctSec : 0;
   const strokeDashoffset = circumference - (circumference * ringPct) / 100;
   const strokeDashoffsetSec = circumferenceSec - (circumferenceSec * ringPctSec) / 100;
+
+  const satR1 = 41;
+  const satSw1 = 5.5;
+  const satC1 = 2 * Math.PI * satR1;
+  const satPct1 = (dataLoaded && !offline) ? satEffPct : 0;
+  const satOffset1 = satC1 - (satC1 * satPct1) / 100;
+
+  const satR2 = 31;
+  const satSw2 = 4.2;
+  const satC2 = 2 * Math.PI * satR2;
+  const satPct2 = (dataLoaded && !offline) ? satRawSec : 0;
+  const satOffset2 = satC2 - (satC2 * satPct2) / 100;
+  const satLiquidPct = (satWeeklyExhausted || offline) ? 0 : satEffPct;
 
   const videoRef = useRef(null);
   const videoRetryRef = useRef(0);
@@ -149,7 +202,7 @@ const DualRingOrb = ({ color, glowColor, timer, secondaryTimer, percentage, seco
   };
 
   const pctThresh = criticalPctThreshold;
-  const isCritical = validPct < pctThresh || (hasSecondary && validPctSec < pctThresh) || isTimerCritical(timer) || (hasSecondary && isTimerCritical(secondaryTimer));
+  const isCritical = validPct < pctThresh || (hasSecondary && validPctSec < pctThresh) || (hasSat && (satEffPct < pctThresh || (hasSatSec && satRawSec < pctThresh))) || isTimerCritical(timer) || (hasSecondary && isTimerCritical(secondaryTimer));
   const isCriticalRef = useRef(isCritical);
   isCriticalRef.current = isCritical;
 
@@ -280,6 +333,45 @@ const DualRingOrb = ({ color, glowColor, timer, secondaryTimer, percentage, seco
     }
   }, []);
 
+  const snowCanvasRef = useRef(null);
+  const snowGlobeRef = useRef(null);
+  const satSnowCanvasRef = useRef(null);
+  const satSnowGlobeRef = useRef(null);
+  const snowActiveRef = useRef(false);
+  const satVisible = hasSat && !authFix;
+
+  useEffect(() => {
+    const canvas = snowCanvasRef.current;
+    if (!canvas) return undefined;
+    const globe = createSnowGlobe(canvas, { size: 320, maxFlakes: 75, spawnRate: 8, initialCount: 14, scale: 1 });
+    snowGlobeRef.current = globe;
+    return () => {
+      globe.destroy();
+      snowGlobeRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!satVisible) return undefined;
+    const canvas = satSnowCanvasRef.current;
+    if (!canvas) return undefined;
+    const globe = createSnowGlobe(canvas, { size: 128, maxFlakes: 22, spawnRate: 3.5, initialCount: 6, scale: 0.55 });
+    satSnowGlobeRef.current = globe;
+    if (snowActiveRef.current) globe.setActive(true);
+    return () => {
+      globe.destroy();
+      satSnowGlobeRef.current = null;
+    };
+  }, [satVisible]);
+
+  const handleOrbClick = () => {
+    startFlowBurst(30000);
+    const next = !snowActiveRef.current;
+    snowActiveRef.current = next;
+    snowGlobeRef.current?.setActive(next);
+    satSnowGlobeRef.current?.setActive(next);
+  };
+
   const isExhausted = validPct <= 0 || isWeeklyExhausted;
 
   return (
@@ -289,7 +381,7 @@ const DualRingOrb = ({ color, glowColor, timer, secondaryTimer, percentage, seco
           className="orb-glass"
           onMouseEnter={handleEnter}
           onMouseLeave={handleLeave}
-          onClick={() => startFlowBurst(30000)}
+          onClick={handleOrbClick}
           style={{ cursor: 'pointer' }}
         >
         <div className="orb-inner-shadow"></div>
@@ -383,6 +475,8 @@ const DualRingOrb = ({ color, glowColor, timer, secondaryTimer, percentage, seco
           )}
         </svg>
 
+        <canvas ref={snowCanvasRef} className="orb-snow-canvas" width={320} height={320} />
+
         <div className="orb-timer-wrapper">
           {authFix ? (
             <span
@@ -392,7 +486,7 @@ const DualRingOrb = ({ color, glowColor, timer, secondaryTimer, percentage, seco
               title={authFix.title}
             >{authFix.hint}</span>
           ) : (
-            <span className="orb-timer" style={{ textShadow: `0 0 12px ${color}` }}>{offline ? "--:--:--" : isWeeklyExhausted && (timer === (t ? t.readyToGo : "READY TO GO") || timer === (t ? t.ready : "READY")) ? (t ? t.waitReset : "WAIT RESET") : timer}</span>
+            <span className="orb-timer" style={{ textShadow: `0 0 12px ${color}` }}>{offline ? "--:--:--" : isWeeklyExhausted && (timer === readyToGoStr || timer === readyStr) ? (t ? t.waitReset : "WAIT RESET") : timer}</span>
           )}
           {authFix || offline ? null : secondaryTimer ? (
             <span className="orb-timer-secondary" style={{ color: secondaryColor || '#fb923c', textShadow: `0 0 8px ${secondaryColor || '#fb923c'}` }}>{secondaryTimer}</span>
@@ -401,6 +495,65 @@ const DualRingOrb = ({ color, glowColor, timer, secondaryTimer, percentage, seco
 
         <div className="orb-specular"></div>
         </div>
+
+        {hasSat && !authFix && (
+          <div
+            className="orb-satellite"
+            onClick={handleOrbClick}
+            style={{ cursor: 'pointer' }}
+            title={hasSatSec
+              ? `${satellite.primaryLabel}: ${satEffPct.toFixed(0)}% (${satTimer}) · ${satellite.secondaryLabel}: ${satRawSec.toFixed(0)}% (${satellite.secondaryTimer})`
+              : `${satellite.primaryLabel}: ${satEffPct.toFixed(0)}% (${satTimer})`}
+          >
+            <div
+              className="orb-satellite-liquid"
+              style={{
+                background: `radial-gradient(circle at 50% 62%, ${satColor}cc 0%, ${satColor}55 48%, transparent 78%)`,
+                transform: `scale(${Math.max(0.01, satLiquidPct / 100)})`,
+                opacity: Math.min(0.95, satLiquidPct / 12),
+              }}
+            />
+            <svg className="orb-satellite-svg" viewBox="0 0 100 100">
+              <circle cx="50" cy="50" r={satR1} stroke={satColor} opacity="0.18" strokeWidth={satSw1} fill="none" />
+              <circle
+                cx="50" cy="50" r={satR1}
+                stroke={satColor}
+                strokeWidth={satSw1}
+                fill="none"
+                opacity="0.9"
+                strokeLinecap="round"
+                strokeDasharray={satC1}
+                strokeDashoffset={satOffset1}
+                transform="rotate(-90 50 50)"
+              />
+              {hasSatSec && (
+                <>
+                  <circle cx="50" cy="50" r="35.5" stroke={satSecColor} opacity="0.3" strokeWidth="0.8" fill="none" />
+                  <circle cx="50" cy="50" r={satR2} stroke={satSecColor} opacity="0.16" strokeWidth={satSw2} fill="none" />
+                  <circle
+                    cx="50" cy="50" r={satR2}
+                    stroke={satSecColor}
+                    strokeWidth={satSw2}
+                    fill="none"
+                    opacity="0.6"
+                    strokeLinecap="round"
+                    strokeDasharray={satC2}
+                    strokeDashoffset={satOffset2}
+                    transform="rotate(-90 50 50)"
+                  />
+                </>
+              )}
+            </svg>
+            <canvas ref={satSnowCanvasRef} className="orb-satellite-snow-canvas" width={128} height={128} />
+            <div className="orb-satellite-timers" style={{ opacity: dataLoaded ? 1 : 0 }}>
+              <span className="orb-satellite-timer" style={{ textShadow: `0 0 8px ${satColor}` }}>{offline ? "--:--" : satTimer}</span>
+              {!offline && hasSatSec && (
+                <span className="orb-satellite-timer-sec" style={{ color: satSecColor, textShadow: `0 0 6px ${satSecColor}` }}>{satellite.secondaryTimer}</span>
+              )}
+            </div>
+            <div className="orb-satellite-specular" />
+          </div>
+        )}
       </div>
 
       <div className="orb-ground-glow" style={{ background: glowColor }}></div>
@@ -416,6 +569,30 @@ const DualRingOrb = ({ color, glowColor, timer, secondaryTimer, percentage, seco
           >{authFix.cta}</p>
         ) : offline ? (
           <p className="orb-subtitle orb-offline">{t ? t.offlineOpenApp(appName) : (appName ? `OFFLINE · OPEN ${appName.toUpperCase()}` : 'OFFLINE')}</p>
+        ) : hasSat ? (
+          hasSecondary && hasSatSec ? (
+            <div className="orb-usage-lines" style={{ flexDirection: 'column', gap: '4px' }}>
+              <p className="orb-subtitle orb-subtitle-pair">
+                <span className="orb-indicator-dot" style={{ backgroundColor: color, boxShadow: `0 0 6px ${color}` }} />
+                {primaryLabel || "PRIMARY"} {validPct.toFixed(0)}%
+                <span className="orb-pair-sep">·</span>
+                <span className="orb-indicator-dot" style={{ backgroundColor: secondaryColor, boxShadow: `0 0 6px ${secondaryColor}` }} />
+                {secondaryLabel || "WK"} {validPctSec.toFixed(0)}%
+              </p>
+              <p className="orb-subtitle orb-subtitle-pair">
+                <span className="orb-indicator-dot" style={{ backgroundColor: satColor, boxShadow: `0 0 6px ${satColor}` }} />
+                {satellite.primaryLabel || "CLAUDE"} {satEffPct.toFixed(0)}%
+                <span className="orb-pair-sep">·</span>
+                <span className="orb-indicator-dot" style={{ backgroundColor: satSecColor, boxShadow: `0 0 6px ${satSecColor}` }} />
+                {satellite.secondaryLabel || "WK"} {satRawSec.toFixed(0)}%
+              </p>
+            </div>
+          ) : (
+            <div className="orb-usage-lines" style={{ flexDirection: 'column', gap: '4px' }}>
+              <p className="orb-subtitle"><span className="orb-indicator-dot" style={{ backgroundColor: color, boxShadow: `0 0 6px ${color}` }} />{primaryLabel || "PRIMARY"} {validPct.toFixed(0)}%</p>
+              <p className="orb-subtitle"><span className="orb-indicator-dot" style={{ backgroundColor: satColor, boxShadow: `0 0 6px ${satColor}` }} />{satellite.primaryLabel || "SECONDARY"} {satEffPct.toFixed(0)}%</p>
+            </div>
+          )
         ) : hasSecondary ? (
           <div className="orb-usage-lines" style={{ flexDirection: stackLabels ? 'column' : 'row', gap: stackLabels ? '4px' : '8px' }}>
             <p className="orb-subtitle"><span className="orb-indicator-dot" style={{ backgroundColor: color, boxShadow: `0 0 6px ${color}` }} />{primaryLabel || "PRIMARY"} {validPct.toFixed(0)}%</p>
@@ -499,7 +676,7 @@ function WidgetApp() {
   }, []);
 
   const [data, setData] = useState({
-    antigravity: { loaded: false, rate_limit_pct: 0, rate_limit_pct_secondary: 0, resetsAt: '', resetsAt_secondary: '' },
+    antigravity: { loaded: false, has_weekly: true, rate_limit_pct: 0, rate_limit_pct_secondary: 0, rate_limit_pct_gemini_weekly: 0, rate_limit_pct_claude_weekly: 0, resetsAt: '', resetsAt_secondary: '', resetsAt_gemini_weekly: '', resetsAt_claude_weekly: '' },
     claude: { loaded: false, rate_limit_pct: 0, rate_limit_pct_secondary: 0, resetsAt: '', resetsAt_secondary: '' },
     codex: { loaded: false, rate_limit_pct: 0, rate_limit_pct_secondary: 0, resetsAt: '', resetsAt_secondary: '', primary_window_started: false },
     grok: { loaded: false, rate_limit_pct: 0, resetsAt: '', status: 'NORMAL' },
@@ -708,17 +885,18 @@ function WidgetApp() {
     >
       <DualRingOrb
         color={config.color}
-        secondaryColor={config.secondaryColor}
+        secondaryColor={orbData.secondaryColor ?? config.secondaryColor}
         glowColor={config.glowColor}
         videoFilter={config.videoFilter}
         timer={timers.timer}
         secondaryTimer={timers.secondaryTimer}
         percentage={orbData.percentage}
         secondaryPercentage={orbData.secondaryPercentage}
+        satellite={orbData.satellite}
         label={config.label}
-        primaryLabel={config.primaryLabel}
+        primaryLabel={orbData.primaryLabel ?? config.primaryLabel}
         secondaryLabel={orbData.secondaryLabel ?? config.secondaryLabel}
-        hasWeeklySecondary={!!config.hasWeeklySecondary}
+        hasWeeklySecondary={orbData.hasWeeklySecondary ?? !!config.hasWeeklySecondary}
         stackLabels={config.stackLabels}
         connected={true}
         dataLoaded={!!orbState?.loaded}
