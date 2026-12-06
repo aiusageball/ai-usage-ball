@@ -202,6 +202,95 @@
   .news-empty{text-align:center;color:var(--muted);font-size:14px}
   .news-updated{text-align:center;font-size:12px;color:var(--muted);opacity:.6;margin-top:20px}
 
+  /* GROWTH CURVE */
+  .growth-section{padding:36px 0 44px}
+  .growth-card{
+    position:relative;overflow:hidden;border-radius:20px;padding:32px;
+    background:
+      radial-gradient(520px 260px at 85% 0%,rgba(6,182,212,.10),transparent 70%),
+      radial-gradient(460px 240px at 10% 100%,rgba(255,140,0,.08),transparent 70%),
+      var(--bg2);
+    border:1px solid var(--line);
+    box-shadow:0 24px 60px rgba(0,0,0,.45);
+  }
+  .growth-head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap;margin-bottom:24px}
+  .growth-live-badge{
+    display:inline-flex;align-items:center;gap:8px;font-family:'JetBrains Mono',monospace;
+    font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:#34d399;
+    background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.28);
+    padding:4px 11px;border-radius:999px;margin-bottom:12px;
+  }
+  .growth-live-dot{width:7px;height:7px;border-radius:50%;background:#34d399;box-shadow:0 0 8px #34d399}
+  .growth-title{font-size:clamp(22px,3.2vw,30px);font-weight:800;letter-spacing:-.02em;line-height:1.15;margin-bottom:8px}
+  .growth-sub{color:var(--muted);font-size:14.5px;max-width:520px}
+  .growth-stats{display:flex;gap:30px;flex-wrap:wrap;align-items:flex-end}
+  .growth-stat{text-align:right}
+  .growth-stat-val{
+    font-family:'JetBrains Mono',monospace;font-size:clamp(26px,3.6vw,34px);font-weight:700;
+    line-height:1;letter-spacing:-.02em;color:var(--txt);display:inline-flex;align-items:center;gap:10px;
+  }
+  .growth-stat-label{font-size:12px;color:var(--muted);margin-top:6px}
+  .growth-pill{
+    font-family:'JetBrains Mono',monospace;font-size:11.5px;font-weight:700;color:#34d399;
+    background:rgba(52,211,153,.12);border:1px solid rgba(52,211,153,.28);
+    padding:3px 9px;border-radius:999px;letter-spacing:.02em;
+  }
+  .growth-figure{margin:0}
+  .growth-chart-wrap{position:relative;width:100%}
+  .growth-svg{display:block;width:100%;height:auto;overflow:visible;touch-action:pan-y;user-select:none}
+  .growth-grid-line{stroke:rgba(255,255,255,.08);stroke-width:1;stroke-dasharray:4 4}
+  .growth-axis-label{font-family:'JetBrains Mono',monospace;font-size:11px;fill:#8b8b98}
+  .growth-daily-bar{fill:rgba(255,140,0,.32);transition:fill .12s ease}
+  .growth-daily-bar.is-active{fill:rgba(255,210,122,.72)}
+  .growth-tooltip{
+    position:absolute;top:0;left:0;pointer-events:none;opacity:0;
+    transform:translate(-50%,calc(-100% - 12px));
+    background:rgba(16,16,21,.96);border:1px solid rgba(255,255,255,.16);
+    border-radius:10px;padding:9px 12px;font-size:12.5px;line-height:1.45;
+    box-shadow:0 12px 32px rgba(0,0,0,.65);white-space:nowrap;z-index:5;
+    transition:opacity .12s ease;
+  }
+  .growth-tooltip.is-visible{opacity:1}
+  .growth-tt-date{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--muted);margin-bottom:2px}
+  .growth-tt-main{font-family:'JetBrains Mono',monospace;font-weight:700;color:var(--txt)}
+  .growth-tt-delta{font-family:'JetBrains Mono',monospace;font-size:11.5px;color:#ffd27a;margin-top:1px}
+  .growth-caption{
+    display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;
+    margin-top:14px;padding-top:14px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);
+  }
+  .growth-legend{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+  .growth-legend-item{display:inline-flex;align-items:center;gap:7px}
+  .growth-swatch-line{width:16px;height:3px;border-radius:99px;background:linear-gradient(90deg,var(--claude),#ffd27a,var(--anti))}
+  .growth-swatch-bar{width:8px;height:10px;border-radius:2px;background:rgba(255,140,0,.45)}
+
+  @media (prefers-reduced-motion: no-preference) {
+    .growth-live-dot{animation:growth-pulse 2.4s ease-in-out infinite}
+    .growth-tip-ring{transform-box:fill-box;transform-origin:center;animation:growth-tip-pulse 2.4s ease-out infinite}
+    .growth-curve-path.is-animating{animation:growth-draw 1.4s cubic-bezier(.22,1,.36,1) both}
+    .growth-area-path.is-animating{animation:growth-fade .9s ease .25s both}
+  }
+  @keyframes growth-pulse{
+    0%,100%{opacity:1;transform:scale(1)}
+    50%{opacity:.55;transform:scale(.85)}
+  }
+  @keyframes growth-tip-pulse{
+    0%{opacity:.75;transform:scale(.8)}
+    70%,100%{opacity:0;transform:scale(2.5)}
+  }
+  @keyframes growth-draw{
+    from{stroke-dashoffset:var(--path-len, 1200)}
+    to{stroke-dashoffset:0}
+  }
+  @keyframes growth-fade{
+    from{opacity:0}
+    to{opacity:1}
+  }
+  @media (max-width:720px){
+    .growth-card{padding:22px 18px}
+    .growth-stats{width:100%;justify-content:flex-start;gap:22px}
+    .growth-stat{text-align:left}
+  }
+
   footer{border-top:1px solid var(--line);padding:42px 0;text-align:center;color:var(--muted);font-size:13.5px}
   footer .logo{justify-content:center;margin-bottom:14px;color:var(--txt)}
   .privacy{display:inline-flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);
@@ -322,6 +411,53 @@
     <p class="orb-context">Each gauge shows what is left and when that allowance resets. Leave it in the menu bar or on your desktop while you code.</p>
   </div>
 </header>
+
+<!-- GROWTH CURVE -->
+<section id="growth" class="growth-section">
+  <div class="wrap">
+    <div class="growth-card">
+      <div class="growth-head">
+        <div>
+          <div class="growth-live-badge"><span class="growth-live-dot" aria-hidden="true"></span> Live downloads · updated daily</div>
+          <h2 class="growth-title">Downloaded by more Mac developers every day.</h2>
+          <p class="growth-sub">Cumulative website downloads and daily installs over time — tracked live from our download gateway.</p>
+        </div>
+        <div class="growth-stats">
+          <div class="growth-stat">
+            <div class="growth-stat-val"><span id="growthTotal">123</span></div>
+            <div class="growth-stat-label">Cumulative downloads</div>
+          </div>
+          <div class="growth-stat">
+            <div class="growth-stat-val">
+              <span id="growthWeek">+55</span>
+              <span id="growthTrend" class="growth-pill">↑ 3.7×</span>
+            </div>
+            <div class="growth-stat-label">Last 7 days</div>
+          </div>
+        </div>
+      </div>
+
+      <figure class="growth-figure">
+        <div class="growth-chart-wrap" id="growthChartWrap">
+          <svg id="growthSvg" class="growth-svg" viewBox="0 0 860 250" role="img" aria-label="Upward cumulative download growth curve reaching 123 downloads">
+          </svg>
+          <div class="growth-tooltip" id="growthTooltip" aria-hidden="true">
+            <div class="growth-tt-date" id="growthTtDate"></div>
+            <div class="growth-tt-main" id="growthTtMain"></div>
+            <div class="growth-tt-delta" id="growthTtDelta"></div>
+          </div>
+        </div>
+        <figcaption class="growth-caption">
+          <div class="growth-legend">
+            <span class="growth-legend-item"><span class="growth-swatch-line" aria-hidden="true"></span> Cumulative downloads</span>
+            <span class="growth-legend-item"><span class="growth-swatch-bar" aria-hidden="true"></span> Daily installs</span>
+          </div>
+          <span class="mono" id="growthRange">Nov 2 – Dec 5 · Live /download/stats</span>
+        </figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
 
 <!-- FEATURES -->
 <section id="features">
@@ -567,6 +703,353 @@
     document.querySelectorAll('a[href="/download?ref=site"]').forEach(function(a){
       a.href = '/download?ref=' + encodeURIComponent(ref);
     });
+  })();
+
+  // ── Live upward download growth chart ──
+  (function(){
+    var FALLBACK_BY_DAY = {
+      "2026-11-02": { site: 9 },
+      "2026-11-03": { direct: 1, site: 1 },
+      "2026-11-04": { direct: 1, site: 1 },
+      "2026-11-05": { site: 2 },
+      "2026-11-06": { site: 1 },
+      "2026-11-07": { site: 3 },
+      "2026-11-08": { site: 4 },
+      "2026-11-10": { direct: 1, site: 1 },
+      "2026-11-11": { site: 2 },
+      "2026-11-12": { site: 1 },
+      "2026-11-13": { site: 4 },
+      "2026-11-14": { site: 2 },
+      "2026-11-15": { direct: 2, site: 3 },
+      "2026-11-16": { site: 1 },
+      "2026-11-17": { site: 2 },
+      "2026-11-18": { site: 5 },
+      "2026-11-19": { site: 2 },
+      "2026-11-21": { direct: 3, site: 1 },
+      "2026-11-22": { direct: 1, site: 3 },
+      "2026-11-24": { site: 1 },
+      "2026-11-25": { site: 1 },
+      "2026-11-26": { site: 2 },
+      "2026-11-27": { direct: 1, "guide-guides": 1, site: 1 },
+      "2026-11-28": { direct: 2, "guide-codex": 1, site: 1 },
+      "2026-11-29": { site: 2 },
+      "2026-11-30": { "guide-antigravity": 1, "guide-claude-not-reset": 3, "guide-claude-reset": 3, "guide-codex": 2, "guide-guides": 2, site: 3 },
+      "2026-12-01": { "guide-antigravity": 1, site: 1 },
+      "2026-12-02": { "guide-antigravity": 1, "guide-claude-not-reset": 1, "guide-claude-reset": 2, "guide-codex": 2, "guide-guides": 2, site: 3 },
+      "2026-12-03": { site: 2 },
+      "2026-12-04": { aitoolnavio: 1, direct: 5, "guide-antigravity": 3, "guide-claude": 1, "guide-claude-not-reset": 1, "guide-claude-reset": 1, "guide-codex": 1, "guide-guides": 5, site: 4 },
+      "2026-12-05": { direct: 1, "guide-codex": 1 }
+    };
+
+    var svg = document.getElementById('growthSvg');
+    var wrap = document.getElementById('growthChartWrap');
+    var tooltip = document.getElementById('growthTooltip');
+    var ttDate = document.getElementById('growthTtDate');
+    var ttMain = document.getElementById('growthTtMain');
+    var ttDelta = document.getElementById('growthTtDelta');
+    var totalEl = document.getElementById('growthTotal');
+    var weekEl = document.getElementById('growthWeek');
+    var trendEl = document.getElementById('growthTrend');
+    var rangeEl = document.getElementById('growthRange');
+    if (!svg || !wrap) return;
+
+    var W = 860, H = 250;
+    var PAD = { top: 20, right: 20, bottom: 34, left: 42 };
+    var PLOT_W = W - PAD.left - PAD.right;
+    var PLOT_H = H - PAD.top - PAD.bottom;
+    var BASELINE_Y = PAD.top + PLOT_H;
+
+    var currentSeries = [];
+    var hasAnimatedDraw = false;
+    var hoverLine = null, hoverDot = null, barEls = [];
+    var prefersReducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function fmtDay(iso, withYear) {
+      var parts = iso.split('-');
+      var d = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
+      var opts = withYear
+        ? { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }
+        : { month: 'short', day: 'numeric', timeZone: 'UTC' };
+      return d.toLocaleDateString('en-US', opts);
+    }
+
+    function buildSeries(byDay) {
+      var keys = Object.keys(byDay || {}).sort();
+      if (!keys.length) return [];
+      var start = new Date(keys[0] + 'T00:00:00Z');
+      var end = new Date(keys[keys.length - 1] + 'T00:00:00Z');
+      var series = [];
+      var cumulative = 0;
+      for (var t = start.getTime(); t <= end.getTime(); t += 86400000) {
+        var iso = new Date(t).toISOString().slice(0, 10);
+        var entry = byDay[iso];
+        var daily = 0;
+        if (typeof entry === 'number') {
+          daily = entry;
+        } else if (entry && typeof entry === 'object') {
+          for (var k in entry) {
+            if (Object.prototype.hasOwnProperty.call(entry, k)) {
+              daily += Number(entry[k]) || 0;
+            }
+          }
+        }
+        cumulative += daily;
+        series.push({ iso: iso, daily: daily, cumulative: cumulative });
+      }
+      return series;
+    }
+
+    // Fritsch–Carlson monotone cubic interpolation (guarantees zero downward dips for cumulative series)
+    function buildMonotonePath(pts) {
+      var n = pts.length;
+      if (!n) return '';
+      if (n === 1) return 'M' + pts[0].x.toFixed(2) + ' ' + pts[0].y.toFixed(2);
+      var dx = [], dy = [], slope = [], m = new Array(n);
+      for (var i = 0; i < n - 1; i++) {
+        dx[i] = pts[i + 1].x - pts[i].x;
+        dy[i] = pts[i + 1].y - pts[i].y;
+        slope[i] = dx[i] !== 0 ? dy[i] / dx[i] : 0;
+      }
+      m[0] = slope[0];
+      m[n - 1] = slope[n - 2];
+      for (var j = 1; j < n - 1; j++) {
+        if (slope[j - 1] * slope[j] <= 0) {
+          m[j] = 0;
+        } else {
+          var w1 = 2 * dx[j] + dx[j - 1];
+          var w2 = dx[j] + 2 * dx[j - 1];
+          m[j] = (w1 + w2) / (w1 / slope[j - 1] + w2 / slope[j]);
+        }
+      }
+      var d = 'M' + pts[0].x.toFixed(2) + ' ' + pts[0].y.toFixed(2);
+      for (var k = 0; k < n - 1; k++) {
+        var step = dx[k] / 3;
+        var cp1x = pts[k].x + step;
+        var cp1y = pts[k].y + m[k] * step;
+        var cp2x = pts[k + 1].x - step;
+        var cp2y = pts[k + 1].y - m[k + 1] * step;
+        d += ' C' + cp1x.toFixed(2) + ' ' + cp1y.toFixed(2) + ',' +
+          cp2x.toFixed(2) + ' ' + cp2y.toFixed(2) + ',' +
+          pts[k + 1].x.toFixed(2) + ' ' + pts[k + 1].y.toFixed(2);
+      }
+      return d;
+    }
+
+    function niceCeiling(val) {
+      if (val <= 20) return 20;
+      var step = val <= 150 ? 25 : (val <= 400 ? 50 : 100);
+      return Math.ceil((val * 1.12) / step) * step;
+    }
+
+    function updateKpis(series) {
+      var n = series.length;
+      if (!n) return;
+      var total = series[n - 1].cumulative;
+      var last7 = 0, prev7 = 0;
+      for (var i = Math.max(0, n - 7); i < n; i++) last7 += series[i].daily;
+      for (var j = Math.max(0, n - 14); j < Math.max(0, n - 7); j++) prev7 += series[j].daily;
+      totalEl.textContent = total.toLocaleString('en-US');
+      weekEl.textContent = '+' + last7.toLocaleString('en-US');
+      if (prev7 > 0 && last7 > prev7) {
+        trendEl.textContent = '↑ ' + (last7 / prev7).toFixed(1) + '×';
+      } else {
+        trendEl.textContent = '↑ Active daily';
+      }
+      var firstFmt = fmtDay(series[0].iso, false);
+      var lastFmt = fmtDay(series[n - 1].iso, false);
+      rangeEl.textContent = firstFmt + ' – ' + lastFmt + ' · Live /download/stats';
+      svg.setAttribute(
+        'aria-label',
+        'Upward cumulative download growth curve from ' + firstFmt + ' to ' + lastFmt + ', reaching ' + total + ' total downloads and ' + last7 + ' downloads in the last 7 days'
+      );
+    }
+
+    function triggerDrawAnimation() {
+      if (hasAnimatedDraw || prefersReducedMotion) return;
+      hasAnimatedDraw = true;
+      var curve = svg.querySelector('.growth-curve-path');
+      var area = svg.querySelector('.growth-area-path');
+      if (curve && typeof curve.getTotalLength === 'function') {
+        var len = Math.ceil(curve.getTotalLength());
+        curve.style.setProperty('--path-len', String(len));
+        curve.style.strokeDasharray = String(len);
+        curve.classList.add('is-animating');
+        curve.addEventListener('animationend', function() {
+          curve.classList.remove('is-animating');
+          curve.style.strokeDasharray = '';
+        }, { once: true });
+      }
+      if (area) {
+        area.classList.add('is-animating');
+        area.addEventListener('animationend', function() {
+          area.classList.remove('is-animating');
+        }, { once: true });
+      }
+    }
+
+    function renderChart(byDay, allowAnimate) {
+      var series = buildSeries(byDay);
+      if (!series.length) return;
+      currentSeries = series;
+      updateKpis(series);
+
+      var n = series.length;
+      var maxCum = series[n - 1].cumulative || 1;
+      var yMax = niceCeiling(maxCum);
+      var maxDaily = 1;
+      for (var i = 0; i < n; i++) {
+        if (series[i].daily > maxDaily) maxDaily = series[i].daily;
+      }
+
+      var pts = series.map(function(d, idx) {
+        var x = PAD.left + (n === 1 ? PLOT_W / 2 : (idx / (n - 1)) * PLOT_W);
+        var y = PAD.top + PLOT_H - (d.cumulative / yMax) * PLOT_H;
+        return { x: x, y: y, iso: d.iso, daily: d.daily, cumulative: d.cumulative };
+      });
+      currentSeries = pts;
+
+      var lineD = buildMonotonePath(pts);
+      var areaD = lineD + ' L' + pts[n - 1].x.toFixed(2) + ' ' + BASELINE_Y + ' L' + pts[0].x.toFixed(2) + ' ' + BASELINE_Y + ' Z';
+
+      var parts = [];
+      parts.push('<defs>');
+      parts.push('<linearGradient id="growthStrokeGrad" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#ff8c00"/><stop offset="55%" stop-color="#ffd27a"/><stop offset="100%" stop-color="#06b6d4"/></linearGradient>');
+      parts.push('<linearGradient id="growthAreaGrad" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#06b6d4" stop-opacity="0.24"/><stop offset="55%" stop-color="#ff8c00" stop-opacity="0.10"/><stop offset="100%" stop-color="#ff8c00" stop-opacity="0"/></linearGradient>');
+      parts.push('<filter id="growthGlow" x="-10%" y="-20%" width="120%" height="140%"><feGaussianBlur stdDeviation="4" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>');
+      parts.push('</defs>');
+
+      // 4 horizontal gridlines & Y-axis labels
+      for (var g = 0; g <= 3; g++) {
+        var ratio = g / 3;
+        var gy = (BASELINE_Y - ratio * PLOT_H).toFixed(2);
+        var yVal = Math.round(yMax * ratio);
+        parts.push('<line class="growth-grid-line" x1="' + PAD.left + '" y1="' + gy + '" x2="' + (PAD.left + PLOT_W) + '" y2="' + gy + '"/>');
+        parts.push('<text class="growth-axis-label" x="' + (PAD.left - 8) + '" y="' + (Number(gy) + 4).toFixed(2) + '" text-anchor="end">' + yVal + '</text>');
+      }
+
+      // Daily download bars along baseline (max height ~28% of plot height)
+      var barW = Math.max(4, Math.min(14, (PLOT_W / Math.max(n, 1)) * 0.54));
+      for (var b = 0; b < n; b++) {
+        if (pts[b].daily <= 0) {
+          parts.push('<rect class="growth-daily-bar" data-idx="' + b + '" x="' + (pts[b].x - barW / 2).toFixed(2) + '" y="' + BASELINE_Y + '" width="' + barW.toFixed(2) + '" height="0" rx="2"/>');
+          continue;
+        }
+        var bh = Math.max(4, (pts[b].daily / maxDaily) * (PLOT_H * 0.28));
+        var by = BASELINE_Y - bh;
+        parts.push('<rect class="growth-daily-bar" data-idx="' + b + '" x="' + (pts[b].x - barW / 2).toFixed(2) + '" y="' + by.toFixed(2) + '" width="' + barW.toFixed(2) + '" height="' + bh.toFixed(2) + '" rx="2"/>');
+      }
+
+      // Area fill + glowing cumulative curve
+      parts.push('<path class="growth-area-path" d="' + areaD + '" fill="url(#growthAreaGrad)"/>');
+      parts.push('<path class="growth-curve-path" d="' + lineD + '" fill="none" stroke="url(#growthStrokeGrad)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" filter="url(#growthGlow)"/>');
+
+      // X-axis date labels (5 evenly spaced)
+      var tickCount = Math.min(5, n);
+      for (var t = 0; t < tickCount; t++) {
+        var idx = tickCount === 1 ? 0 : Math.round((t / (tickCount - 1)) * (n - 1));
+        var anchor = t === 0 ? 'start' : (t === tickCount - 1 ? 'end' : 'middle');
+        parts.push('<text class="growth-axis-label" x="' + pts[idx].x.toFixed(2) + '" y="' + (H - 8) + '" text-anchor="' + anchor + '">' + fmtDay(pts[idx].iso, false) + '</text>');
+      }
+
+      // Live rightmost endpoint
+      var tip = pts[n - 1];
+      parts.push('<circle class="growth-tip-ring" cx="' + tip.x.toFixed(2) + '" cy="' + tip.y.toFixed(2) + '" r="8" fill="none" stroke="#06b6d4" stroke-width="2"/>');
+      parts.push('<circle cx="' + tip.x.toFixed(2) + '" cy="' + tip.y.toFixed(2) + '" r="4.5" fill="#f4f4f6" stroke="#06b6d4" stroke-width="2.5"/>');
+
+      // Hover crosshair & indicator dot
+      parts.push('<line id="growthHoverLine" x1="0" y1="' + PAD.top + '" x2="0" y2="' + BASELINE_Y + '" stroke="rgba(255,255,255,.28)" stroke-width="1" stroke-dasharray="3 3" opacity="0"/>');
+      parts.push('<circle id="growthHoverDot" cx="0" cy="0" r="5" fill="#ffd27a" stroke="#0a0a0d" stroke-width="2" opacity="0"/>');
+
+      svg.innerHTML = parts.join('');
+      hoverLine = document.getElementById('growthHoverLine');
+      hoverDot = document.getElementById('growthHoverDot');
+      barEls = Array.prototype.slice.call(svg.querySelectorAll('.growth-daily-bar'));
+
+      if (allowAnimate && !hasAnimatedDraw) {
+        if ('IntersectionObserver' in window) {
+          var io = new IntersectionObserver(function(entries) {
+            if (entries.some(function(e) { return e.isIntersecting; })) {
+              triggerDrawAnimation();
+              io.disconnect();
+            }
+          }, { threshold: 0.25 });
+          io.observe(svg);
+        } else {
+          triggerDrawAnimation();
+        }
+      }
+    }
+
+    function clearHover() {
+      if (hoverLine) hoverLine.setAttribute('opacity', '0');
+      if (hoverDot) hoverDot.setAttribute('opacity', '0');
+      if (tooltip) {
+        tooltip.classList.remove('is-visible');
+        tooltip.setAttribute('aria-hidden', 'true');
+      }
+      for (var i = 0; i < barEls.length; i++) {
+        barEls[i].classList.remove('is-active');
+      }
+    }
+
+    svg.addEventListener('pointermove', function(e) {
+      if (!currentSeries.length) return;
+      var rect = svg.getBoundingClientRect();
+      if (!rect.width) return;
+      var relX = ((e.clientX - rect.left) / rect.width) * W;
+      var bestIdx = 0;
+      var bestDist = Infinity;
+      for (var i = 0; i < currentSeries.length; i++) {
+        var dist = Math.abs(currentSeries[i].x - relX);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+        }
+      }
+      var pt = currentSeries[bestIdx];
+      if (hoverLine) {
+        hoverLine.setAttribute('x1', pt.x.toFixed(2));
+        hoverLine.setAttribute('x2', pt.x.toFixed(2));
+        hoverLine.setAttribute('opacity', '1');
+      }
+      if (hoverDot) {
+        hoverDot.setAttribute('cx', pt.x.toFixed(2));
+        hoverDot.setAttribute('cy', pt.y.toFixed(2));
+        hoverDot.setAttribute('opacity', '1');
+      }
+      for (var j = 0; j < barEls.length; j++) {
+        barEls[j].classList.toggle('is-active', j === bestIdx);
+      }
+
+      if (tooltip && ttDate && ttMain && ttDelta) {
+        ttDate.textContent = fmtDay(pt.iso, true);
+        ttMain.textContent = pt.cumulative.toLocaleString('en-US') + ' total downloads';
+        ttDelta.textContent = '+' + pt.daily.toLocaleString('en-US') + ' on this day';
+        tooltip.classList.add('is-visible');
+        tooltip.setAttribute('aria-hidden', 'false');
+
+        var pxX = (pt.x / W) * rect.width;
+        var pxY = (pt.y / H) * rect.height;
+        var halfW = (tooltip.offsetWidth || 150) / 2;
+        var clampedX = Math.max(halfW + 8, Math.min(rect.width - halfW - 8, pxX));
+        tooltip.style.left = clampedX.toFixed(1) + 'px';
+        tooltip.style.top = Math.max(54, pxY).toFixed(1) + 'px';
+      }
+    });
+
+    svg.addEventListener('pointerleave', clearHover);
+    svg.addEventListener('pointercancel', clearHover);
+
+    renderChart(FALLBACK_BY_DAY, true);
+
+    fetch('/download/stats?days=90', { cache: 'no-store' })
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(data) {
+        if (data && data.byDay && Object.keys(data.byDay).length) {
+          renderChart(data.byDay, false);
+        }
+      })
+      .catch(function() {});
   })();
 </script>
 </body>
