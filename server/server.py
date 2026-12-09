@@ -19,6 +19,7 @@ import urllib.request
 import urllib.error
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone, timedelta
+from email.utils import parsedate_to_datetime
 import socket
 from zeroconf import ServiceInfo, Zeroconf, ServiceBrowser, ServiceListener
 from fastapi import FastAPI, Request, HTTPException
@@ -79,6 +80,7 @@ def save_app_config(cfg: dict) -> None:
     os.replace(tmp_path, CONFIG_FILE)
 
 app_config = load_app_config()
+_config_revision = 0
 _config_waiters: list[asyncio.Event] = []
 
 def effective_data_mode() -> str:
@@ -337,12 +339,67 @@ def apply_demo_state(force_reset_timers: bool = False) -> None:
     g["plan"] = "PRO"
     g["resetsAt"] = future(6 * 3600 + 24 * 60 + 50, g.get("resetsAt", ""))
 
-def safe_pct(value) -> float:
-    """Coerce a usedPercent value to float, treating None/invalid as 0."""
+def safe_pct(value, *, default=0.0):
+    """Coerce a usedPercent value to float."""
     try:
         return float(value)
-    except (TypeError, ValueError):
-        return 0.0
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+class UsagePollCadence:
+    """Adapt one provider's successful polls using its own quota readings."""
+
+    def __init__(self, initial_seconds=60, minimum_seconds=5):
+        self.intervals = tuple(seconds for seconds in (5, 10, 30, 60, 90, 120, 150)
+                               if seconds >= minimum_seconds)
+        self.initial_step = self.intervals.index(initial_seconds)
+        self.active_step = self.intervals.index(max(30, minimum_seconds))
+        self.reset()
+
+    def reset(self):
+        self.step = self.initial_step
+        self.quiet_samples = 0
+        self.source = None
+        self.previous = ()
+
+    def observe(self, source, *windows):
+        # Snapshots live here because the countdown ticker can clear displayed quota on reset.
+        if source != self.source:
+            self.reset()
+            self.source = source
+        current = tuple((safe_pct(pct, default=None), reset) for pct, reset in windows)
+        changes = [
+            round(new_pct - old_pct, 6)
+            for (old_pct, old_reset), (new_pct, new_reset) in zip(self.previous, current)
+            if old_pct is not None and new_pct is not None
+            and math.isfinite(old_pct) and math.isfinite(new_pct)
+            and (not old_reset or old_reset == new_reset)
+        ]
+        self.previous = current
+        if any(change >= 1 for change in changes):
+            self.step = max(0, min(self.step - 1, self.active_step))
+            self.quiet_samples = 0
+        elif changes and all(abs(change) < 1 for change in changes):
+            self.quiet_samples += 1
+            if self.quiet_samples >= 2:
+                self.step = min(self.step + 1, len(self.intervals) - 1)
+                self.quiet_samples = 0
+        else:
+            self.quiet_samples = 0
+        return self.intervals[self.step]
+
+
+def rate_limit_retry_delay(error):
+    retry_after = error.headers.get("Retry-After", "") if error.headers else ""
+    try:
+        seconds = int(retry_after)
+    except ValueError:
+        try:
+            seconds = (parsedate_to_datetime(retry_after) - datetime.now(timezone.utc)).total_seconds()
+        except (ValueError, TypeError, OverflowError):
+            seconds = 0
+    return max(120, seconds)
 
 def codex_primary_window_started(window: dict) -> bool:
     """Whether Codex has started consuming the current five-hour window."""
@@ -603,6 +660,8 @@ def fetch_claude_usage_via_cookie():
             _cached_claude_org_id = orgs[0]["uuid"]
         return _get(f"https://claude.ai/api/organizations/{_cached_claude_org_id}/usage")
     except Exception as e:
+        if getattr(e, "code", None) == 429:
+            raise
         # session 过期(401/403)—— 清缓存,下次重新从浏览器读 cookie + 重新拿 org_id
         if getattr(e, "code", None) in (401, 403):
             _cached_claude_sessionkey = None
@@ -806,6 +865,8 @@ def _claude_oauth_try(tok):
     try:
         return fetch_claude_usage(tok), 200
     except urllib.error.HTTPError as e:
+        if e.code == 429:
+            raise
         return None, e.code
     except Exception:
         return None, None
@@ -867,6 +928,9 @@ def fetch_claude_usage_via_manual(token: str = "", session_key: str = ""):
             if orgs and isinstance(orgs, list):
                 org_id = orgs[0]["uuid"]
                 return _get(f"https://claude.ai/api/organizations/{org_id}/usage"), "manual-cookie"
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                raise
         except Exception:
             pass
     return None, None
@@ -876,7 +940,10 @@ async def poll_claude_oauth():
     global _claude_last_ok
     print("Starting Claude usage polling...")
     fail_count = 0
+    cadence = UsagePollCadence()
+    retry_at = 0.0
     while True:
+        revision = _config_revision
         try:
             mode = effective_data_mode()
             if mode == "demo":
@@ -884,11 +951,19 @@ async def poll_claude_oauth():
                 await _wait_config_or_sleep(5.0)
                 continue
 
+            remaining_backoff = retry_at - time.monotonic()
+            if remaining_backoff > 0:
+                await _wait_config_or_sleep(remaining_backoff)
+                continue
+
             if mode == "manual" or MAS_MODE:
                 tok = app_config.get("claude_token", "")
                 sk = app_config.get("claude_session_key", "")
                 usage, source = await asyncio.to_thread(fetch_claude_usage_via_manual, tok, sk)
+                if revision != _config_revision:
+                    continue
                 if not usage:
+                    cadence.reset()
                     state["claude"]["loaded"] = True
                     state["claude"]["needsSetup"] = True
                     state["claude"]["needsLogin"] = False
@@ -898,7 +973,10 @@ async def poll_claude_oauth():
                 state["claude"]["needsSetup"] = False
             else:
                 usage, source = await asyncio.to_thread(fetch_claude_usage_resilient)
+                if revision != _config_revision:
+                    continue
                 if not usage:
+                    cadence.reset()
                     # cookie + OAuth 都拿不到(浏览器没登录 claude.ai 且 token 也失效)。
                     if _claude_last_ok and time.time() - _claude_last_ok > CLAUDE_STALE_AFTER_SEC:
                         state["claude"]["stale"] = True
@@ -945,9 +1023,19 @@ async def poll_claude_oauth():
             state["claude"]["updatedAt"] = datetime.now(timezone.utc).isoformat()
             _log_claude(f"Claude({source}): session {fh_util:.0f}% used, weekly {sd_util:.0f}% used",
                         dedup=True)
-            await _wait_config_or_sleep(60.0)
+            await _wait_config_or_sleep(cadence.observe(
+                (revision, source),
+                (fh.get("utilization"), state["claude"]["resetsAt"]),
+                (sd.get("utilization"), state["claude"]["resetsAt_secondary"]),
+            ))
         except Exception as e:
+            if revision != _config_revision:
+                continue
+            cadence.reset()
             print(f"Error polling Claude usage: {e}")
+            if isinstance(e, urllib.error.HTTPError) and e.code == 429:
+                retry_at = time.monotonic() + rate_limit_retry_delay(e)
+                continue
             fail_count += 1
             await _wait_config_or_sleep(5.0 if fail_count <= CLAUDE_FAST_RETRY_MAX else 60.0)
 
@@ -982,11 +1070,20 @@ def fetch_codex_usage(token, account_id):
 
 async def poll_codex_oauth():
     print("Starting Codex usage polling...")
+    cadence = UsagePollCadence()
+    retry_at = 0.0
     while True:
+        revision = _config_revision
+        delay = 60.0
         try:
             mode = effective_data_mode()
             if mode == "demo":
                 await _wait_config_or_sleep(5.0)
+                continue
+
+            remaining_backoff = retry_at - time.monotonic()
+            if remaining_backoff > 0:
+                await _wait_config_or_sleep(remaining_backoff)
                 continue
 
             if mode == "manual" or MAS_MODE:
@@ -995,7 +1092,10 @@ async def poll_codex_oauth():
             else:
                 token, acct = await asyncio.to_thread(get_codex_auth)
 
+            if revision != _config_revision:
+                continue
             if not token:
+                cadence.reset()
                 if mode == "manual" or MAS_MODE:
                     state["codex"]["loaded"] = True
                     state["codex"]["needsSetup"] = True
@@ -1004,6 +1104,8 @@ async def poll_codex_oauth():
                     state["codex"]["needsSetup"] = False
             else:
                 usage = await asyncio.to_thread(fetch_codex_usage, token, acct)
+                if revision != _config_revision:
+                    continue
                 rl = usage.get("rate_limit") or {}
                 pri = rl.get("primary_window") or {}
                 sec = rl.get("secondary_window") or {}
@@ -1038,21 +1140,33 @@ async def poll_codex_oauth():
                 if not state["codex"]["logs"] or state["codex"]["logs"][0]["msg"] != msg:
                     state["codex"]["logs"].insert(0, {"time": timestamp, "msg": msg, "tokens": 0})
                     state["codex"]["logs"] = state["codex"]["logs"][:30]
-            await _wait_config_or_sleep(60.0)
-            continue
+
+                delay = cadence.observe(
+                    (revision, acct),
+                    (pri.get("used_percent"), state["codex"]["resetsAt"]),
+                    (sec.get("used_percent"), state["codex"]["resetsAt_secondary"]),
+                )
         except urllib.error.HTTPError as e:
+            if revision != _config_revision:
+                continue
+            cadence.reset()
             print(f"Codex usage HTTP {e.code} {e.reason}")
+            if e.code == 429:
+                retry_at = time.monotonic() + rate_limit_retry_delay(e)
+                continue
             if effective_data_mode() == "manual" or MAS_MODE:
                 state["codex"]["loaded"] = True
                 state["codex"]["needsSetup"] = True
-            await _wait_config_or_sleep(120.0 if e.code == 429 else 60.0)
-            continue
         except Exception as e:
+            if revision != _config_revision:
+                continue
+            cadence.reset()
             print(f"Error polling Codex usage: {e}")
             if effective_data_mode() == "manual" or MAS_MODE:
                 state["codex"]["loaded"] = True
                 state["codex"]["needsSetup"] = True
-        await _wait_config_or_sleep(60.0)
+            delay = 60.0
+        await _wait_config_or_sleep(delay)
 
 # ── Antigravity: real quota from its locally-running language server ──
 # Mirrors CodexBar: find the language_server_macos process, read its --csrf_token,
@@ -1348,9 +1462,10 @@ async def poll_antigravity_local():
     """Poll Antigravity quota via local language_server RPC first, then `agy -p /usage` fallback."""
     print("Starting Antigravity usage polling...")
     fail_count = 0
+    cadence = None
+    cadence_source = None
     while True:
-        ok = False
-        source = None
+        revision = _config_revision
         try:
             mode = effective_data_mode()
             if mode == "demo":
@@ -1372,10 +1487,11 @@ async def poll_antigravity_local():
                 if not parsed:
                     parsed = await asyncio.to_thread(fetch_antigravity_usage_via_agy_cli)
 
+            if revision != _config_revision:
+                continue
             if not parsed:
                 _ag_mark_offline(needs_setup=(mode == "manual" or MAS_MODE))
             else:
-                ok = True
                 source = parsed["source"]
                 gemini = parsed["gemini"]
                 gemini_wk = parsed.get("gemini_weekly")
@@ -1428,16 +1544,30 @@ async def poll_antigravity_local():
                 if not state["antigravity"]["logs"] or state["antigravity"]["logs"][0]["msg"] != msg:
                     state["antigravity"]["logs"].insert(0, {"time": timestamp, "msg": msg, "tokens": 0})
                     state["antigravity"]["logs"] = state["antigravity"]["logs"][:30]
+
+                if cadence is None or cadence_source != source:
+                    # Launching a CLI per sample is more expensive than querying a running server.
+                    cadence = (UsagePollCadence(minimum_seconds=30) if source == "agy"
+                               else UsagePollCadence(initial_seconds=30))
+                    cadence_source = source
+                fail_count = 0
+                await _wait_config_or_sleep(cadence.observe(
+                    revision,
+                    (ag["rate_limit_pct_secondary"] if gemini else None, ag["resetsAt_secondary"]),
+                    (ag["rate_limit_pct_gemini_weekly"] if gemini_wk else None, ag["resetsAt_gemini_weekly"]),
+                    (ag["rate_limit_pct"] if claude else None, ag["resetsAt"]),
+                    (ag["rate_limit_pct_claude_weekly"] if claude_wk else None, ag["resetsAt_claude_weekly"]),
+                ))
+                continue
         except Exception as e:
+            if revision != _config_revision:
+                continue
             print(f"Error polling Antigravity: {e}")
             is_manual = (effective_data_mode() == "manual" or MAS_MODE)
             _ag_mark_offline(needs_setup=is_manual)
-        fail_count = 0 if ok else fail_count + 1
-        if ok:
-            sleep_sec = 60.0 if source == "agy" else 20.0
-        else:
-            sleep_sec = 5.0 if fail_count <= ANTIGRAVITY_FAST_RETRY_MAX else 20.0
-        await _wait_config_or_sleep(sleep_sec)
+        cadence = None
+        fail_count += 1
+        await _wait_config_or_sleep(5.0 if fail_count <= ANTIGRAVITY_FAST_RETRY_MAX else 20.0)
 
 # ── Grok: real usage via Grok Bot local persistence (sand-client-persistence) ──
 GROK_PERSISTENCE_DIR = os.path.expanduser("~/Library/Application Support/Grok Bot/sand-client-persistence")
@@ -1527,7 +1657,10 @@ def read_grok_bot_usage():
 
 async def poll_grok_bot():
     print("Starting Grok Bot usage polling...")
+    cadence = UsagePollCadence(initial_seconds=5)
     while True:
+        revision = _config_revision
+        delay = 5.0
         try:
             mode = effective_data_mode()
             if mode == "demo":
@@ -1559,10 +1692,14 @@ async def poll_grok_bot():
                 continue
 
             result = await asyncio.to_thread(read_grok_bot_usage)
+            if revision != _config_revision:
+                continue
             if result is None:
+                cadence.reset()
                 _grok_mark_unavailable("OFFLINE")
                 state["grok"]["needsSetup"] = False
             elif not result["ok"]:
+                cadence.reset()
                 _grok_mark_unavailable(result["status"])
                 state["grok"]["needsSetup"] = False
             else:
@@ -1586,10 +1723,14 @@ async def poll_grok_bot():
                 if not state["grok"]["logs"] or state["grok"]["logs"][0]["msg"] != msg:
                     state["grok"]["logs"].insert(0, {"time": timestamp, "msg": msg, "tokens": 0})
                     state["grok"]["logs"] = state["grok"]["logs"][:30]
+                delay = cadence.observe((revision, plan), (pct, resets_at))
         except Exception as e:
+            if revision != _config_revision:
+                continue
+            cadence.reset()
             print(f"Grok polling error: {e}")
             _grok_mark_unavailable("OFFLINE")   # never turn a failed parse into 100% remaining
-        await _wait_config_or_sleep(5.0)
+        await _wait_config_or_sleep(delay)
 
 # ── Team View: LAN-only peer discovery (opt-in, no cloud) ──
 # Lets 2-3 teammates on the same local network see each other's remaining %
@@ -2018,18 +2159,20 @@ def get_config(request: Request):
 
 
 @app.post("/api/config")
-def update_config(body: AppConfigUpdate, request: Request):
+async def update_config(body: AppConfigUpdate, request: Request):
+    global app_config, _config_revision
     if not _is_localhost(request):
         raise HTTPException(status_code=403, detail="Config endpoint is localhost-only")
 
     prev_mode = effective_data_mode()
+    config = dict(app_config)
     if body.data_mode is not None:
         next_mode = body.data_mode.strip()
         if next_mode not in ("demo", "manual", "auto"):
             raise HTTPException(status_code=400, detail="Invalid data_mode")
         if MAS_MODE and next_mode == "auto":
             next_mode = "demo"
-        app_config["data_mode"] = next_mode
+        config["data_mode"] = next_mode
 
     for field in (
         "claude_token",
@@ -2042,9 +2185,12 @@ def update_config(body: AppConfigUpdate, request: Request):
     ):
         val = getattr(body, field)
         if val is not None:
-            app_config[field] = str(val).strip()
+            config[field] = str(val).strip()
 
-    save_app_config(app_config)
+    save_app_config(config)
+    if config != app_config:
+        app_config = config
+        _config_revision += 1
 
     new_mode = effective_data_mode()
     if new_mode == "demo":

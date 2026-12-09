@@ -2,6 +2,14 @@
 
 All notable changes to AI Usage Ball are documented here.
 
+## [0.3.13] — 2026-12-09
+
+### Changed
+- **Adaptive usage refresh.** Claude, Codex, Antigravity, and Grok now adjust their refresh intervals independently based on changes in reported usage.
+- **Faster while you work.** When use rises by at least one percentage point between checks, the app checks more often. Claude and Codex start at 60 seconds and can step down to 30, 10, and then 5 seconds. Antigravity checks at most once every 30 seconds when it uses its CLI fallback.
+- **Fewer checks while idle.** Two consecutive checks with little or no change lengthen the interval one step at a time, up to 2 minutes and 30 seconds. When the app detects renewed activity after a long idle period, it returns to a 30-second interval.
+- **Rate limits and quota resets.** A quota reset does not count as increased usage. If Claude or Codex returns a rate-limit response (HTTP 429), it pauses checks and respects the server’s retry time.
+
 ## [0.3.12] — 2026-12-05
 
 ### Added
