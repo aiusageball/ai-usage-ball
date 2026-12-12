@@ -55,6 +55,26 @@
   <h1>Changelog</h1>
   <div class="meta">What's new in AI Usage Ball</div>
 
+  <div class="version" id="v0.3.14">
+    <div class="version-header">
+      <span class="version-num">v0.3.14</span>
+      <span class="version-date">December 12, 2026</span>
+    </div>
+    <div class="group">
+      <div class="group-label"><span class="tag fixed">Fixed</span></div>
+      <ul>
+        <li><strong>Repeated Google sign-in tabs.</strong> Background Antigravity checks no longer launch the <code>agy</code> CLI. Closing Antigravity no longer triggers Google sign-in tabs in Chrome.</li>
+        <li><strong>Antigravity 2.34+ quota display.</strong> Restored Gemini and Claude 5-hour and weekly readings through Antigravity’s local service. AI Usage Ball displays Offline when a poll detects that Antigravity has closed and resumes reading quotas after it reopens.</li>
+      </ul>
+    </div>
+    <div class="group">
+      <div class="group-label">Known issue</div>
+      <ul>
+        <li><strong>Standalone Claude orb.</strong> On some Macs, the Claude CLI can stall during credential refresh, leaving this orb without a live reading. Claude readings inside the Antigravity orb use a separate data source.</li>
+      </ul>
+    </div>
+  </div>
+
   <div class="version" id="v0.3.13">
     <div class="version-header">
       <span class="version-num">v0.3.13</span>

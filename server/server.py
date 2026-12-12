@@ -13,7 +13,6 @@ import pty
 import glob
 import base64
 import math
-import tempfile
 import threading
 import urllib.request
 import urllib.error
@@ -1214,10 +1213,14 @@ def _ag_listen_ports(pid):
             ports.append(p)
     return ports
 
-def _ag_call(port, endpoint, csrf):
+ANTIGRAVITY_DAEMON_DIR = os.path.expanduser("~/.gemini/antigravity/daemon")
+
+def _ag_call(port, endpoint, csrf, payload=None):
     url = f"https://127.0.0.1:{port}/exa.language_server_pb.LanguageServerService/{endpoint}"
-    body = json.dumps({"metadata": {"ideName": "antigravity", "extensionName": "antigravity",
-                                    "locale": "en", "ideVersion": "unknown"}}).encode()
+    if payload is None:
+        payload = {"metadata": {"ideName": "antigravity", "extensionName": "antigravity",
+                                "locale": "en", "ideVersion": "unknown"}}
+    body = json.dumps(payload).encode()
     req = urllib.request.Request(url, data=body, method="POST", headers={
         "X-Codeium-Csrf-Token": csrf,
         "Connect-Protocol-Version": "1",
@@ -1226,22 +1229,46 @@ def _ag_call(port, endpoint, csrf):
     with urllib.request.urlopen(req, timeout=6, context=_AG_SSL) as resp:
         return json.loads(resp.read().decode())
 
-def fetch_antigravity_status():
-    """Returns the GetUserStatus dict, or None if Antigravity isn't reachable."""
-    csrf, pid = find_antigravity_server()
-    if not csrf or not pid:
-        return None
-    ports = ([_ag_conn["port"]] if _ag_conn["port"] else []) + \
-            [p for p in _ag_listen_ports(pid) if p != _ag_conn["port"]]
-    for port in ports:
+def _ag_is_daemon_process(pid) -> bool:
+    """Verify the hub entry belongs to a live language server owned by this user."""
+    if type(pid) is not int or pid <= 0:
+        return False
+    try:
+        result = subprocess.run(
+            ["/bin/ps", "-p", str(pid), "-o", "uid=,comm="],
+            capture_output=True, text=True, timeout=2,
+        )
+        owner, executable = result.stdout.strip().split(maxsplit=1)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return False
+    bundle, _, binary = executable.rpartition("/Contents/Resources/bin/")
+    return (
+        result.returncode == 0
+        and owner == str(os.getuid())
+        and os.path.basename(bundle) == "Antigravity.app"
+        and binary in {"language_server", "language_server_macos"}
+    )
+
+def _ag_daemon_candidates():
+    """Return [(https_port, csrf_token, ls_version)] for live Antigravity hubs."""
+    hubs = []
+    for path in glob.glob(os.path.join(ANTIGRAVITY_DAEMON_DIR, "hub_*.json")):
         try:
-            _ag_call(port, "GetUnleashData", csrf)   # probe: 200 = this is the connect port
-            _ag_conn["port"] = port
-            return _ag_call(port, "GetUserStatus", csrf)
-        except Exception:
+            with open(path, "r", encoding="utf-8") as fh:
+                info = os.fstat(fh.fileno())
+                if info.st_uid != os.getuid() or info.st_mode & 0o077:
+                    continue
+                data = json.load(fh)
+        except (OSError, ValueError):
             continue
-    _ag_conn["port"] = None
-    return None
+        if not isinstance(data, dict) or not _ag_is_daemon_process(data.get("pid")):
+            continue
+        port = data.get("httpsPort")
+        csrf = data.get("csrfToken")
+        if type(port) is int and 0 < port <= 65535 and isinstance(csrf, str) and csrf.strip():
+            hubs.append((info.st_mtime, port, csrf.strip(), str(data.get("lsVersion") or "").strip()))
+    hubs.sort(key=lambda candidate: candidate[0], reverse=True)
+    return [(port, csrf, version) for _, port, csrf, version in hubs]
 
 def _ag_iso(rt):
     if rt in (None, ""):
@@ -1274,30 +1301,14 @@ def _ag_worst(models, keyword, exclude=None):
 
 ANTIGRAVITY_FAST_RETRY_MAX = 6  # 同上,连续失败超过这么多次就退回 20s 节奏
 
-def _find_agy_cli():
-    """Locate the official `agy` CLI binary, checking common install paths outside GUI PATH."""
-    found = shutil.which("agy")
-    if found:
-        return found
-    home = os.path.expanduser("~")
-    for c in (
-        f"{home}/.local/bin/agy",
-        "/opt/homebrew/bin/agy",
-        "/usr/local/bin/agy",
-        f"{home}/.antigravity/bin/agy",
-    ):
-        if os.path.isfile(c) and os.access(c, os.X_OK):
-            return c
-    return None
-
-def _ag_pick_bucket(buckets):
+def _ag_pick_quota_bucket(buckets):
     """Pick the tightest quota bucket from a group's buckets list (ties prefer 5h over weekly)."""
     best = None
     best_key = None
     for b in (buckets or []):
         if not isinstance(b, dict):
             continue
-        raw_frac = b.get("remaining_fraction")
+        raw_frac = b["remainingFraction"] if "remainingFraction" in b else b.get("remaining_fraction")
         if raw_frac is None:
             frac = 0.0
         elif isinstance(raw_frac, bool):
@@ -1312,15 +1323,22 @@ def _ag_pick_bucket(buckets):
         frac = max(0.0, min(1.0, frac))
         win = str(b.get("window") or "").strip().lower()
         win_rank = 0 if win in ("5h", "five_hour", "session") else 1
-        reset_iso = _ag_iso(b.get("reset_time") or "")
+        reset_iso = _ag_iso(b.get("resetTime") or b.get("reset_time") or "")
         key = (frac, win_rank, reset_iso)
         if best_key is None or key < best_key:
             best_key = key
             best = (frac, reset_iso)
     return best
 
-def _ag_parse_agy_groups(groups):
-    """Extract (gemini_5h, gemini_weekly, claude_5h, claude_weekly) tuples from `agy -p /usage` groups."""
+def _ag_extract_from_quota_summary(payload, plan=""):
+    """Normalize local language_server RetrieveUserQuotaSummary response into unified quota slots."""
+    if not isinstance(payload, dict):
+        return None
+    resp = payload.get("response")
+    groups = resp.get("groups") if isinstance(resp, dict) else payload.get("groups")
+    if not isinstance(groups, list) or not groups:
+        return None
+
     gemini_5h = None
     gemini_weekly = None
     claude_5h = None
@@ -1333,7 +1351,7 @@ def _ag_parse_agy_groups(groups):
             return cand
         return cur
 
-    for g in (groups or []):
+    for g in groups:
         if not isinstance(g, dict):
             continue
         buckets = g.get("buckets") or []
@@ -1346,19 +1364,22 @@ def _ag_parse_agy_groups(groups):
             if not isinstance(b, dict):
                 continue
             win = str(b.get("window") or "").strip().lower()
-            bid = str(b.get("id") or "").strip().lower()
+            bid = str(b.get("bucketId") or b.get("id") or "").strip().lower()
             if win in ("5h", "five_hour", "session") or "5h" in bid:
                 b_5h.append(b)
             elif win in ("weekly", "7d", "week") or "weekly" in bid:
                 b_wk.append(b)
 
-        slot_5h = _ag_pick_bucket(b_5h) if b_5h else None
-        slot_wk = _ag_pick_bucket(b_wk) if b_wk else None
+        slot_5h = _ag_pick_quota_bucket(b_5h) if b_5h else None
+        slot_wk = _ag_pick_quota_bucket(b_wk) if b_wk else None
         if slot_5h is None and slot_wk is None:
-            slot_5h = _ag_pick_bucket(buckets)
+            slot_5h = _ag_pick_quota_bucket(buckets)
 
-        g_name = str(g.get("name") or "").lower()
-        bucket_ids = [str((b or {}).get("id") or "").lower() for b in buckets if isinstance(b, dict)]
+        g_name = str(g.get("displayName") or g.get("name") or "").lower()
+        bucket_ids = [
+            str(b.get("bucketId") or b.get("id") or "").lower()
+            for b in buckets if isinstance(b, dict)
+        ]
 
         if "claude" in g_name or any("3p-" in bid for bid in bucket_ids):
             claude_5h = _tighter(claude_5h, slot_5h)
@@ -1367,55 +1388,16 @@ def _ag_parse_agy_groups(groups):
             gemini_5h = _tighter(gemini_5h, slot_5h)
             gemini_weekly = _tighter(gemini_weekly, slot_wk)
 
-    return gemini_5h, gemini_weekly, claude_5h, claude_weekly
-
-def fetch_antigravity_usage_via_agy_cli():
-    """Query `agy -p /usage --output-format json` when local language_server hides --csrf_token (2.34+)."""
-    cli = _find_agy_cli()
-    if not cli:
-        return None
-    try:
-        proc = subprocess.run(
-            [cli, "-p", "/usage", "--output-format", "json"],
-            capture_output=True,
-            text=True,
-            stdin=subprocess.DEVNULL,
-            cwd=tempfile.gettempdir(),
-            timeout=25,
-        )
-    except Exception:
-        return None
-    if proc.returncode != 0:
-        return None
-    raw = (proc.stdout or "").strip()
-    if not raw:
-        return None
-    try:
-        payload = json.loads(raw)
-    except Exception:
-        idx = raw.find("{")
-        if idx < 0:
-            return None
-        try:
-            payload = json.loads(raw[idx:])
-        except Exception:
-            return None
-    if not isinstance(payload, dict) or payload.get("status") != "SUCCESS":
-        return None
-    groups = ((payload.get("command") or {}).get("data") or {}).get("groups")
-    if not isinstance(groups, list) or not groups:
-        return None
-    gemini_5h, gemini_weekly, claude_5h, claude_weekly = _ag_parse_agy_groups(groups)
     if gemini_5h is None and gemini_weekly is None and claude_5h is None and claude_weekly is None:
         return None
     return {
-        "source": "agy",
+        "source": "local",
         "gemini": gemini_5h or gemini_weekly,
         "gemini_weekly": gemini_weekly,
         "claude": claude_5h or claude_weekly,
         "claude_weekly": claude_weekly,
         "has_weekly": (gemini_weekly is not None or claude_weekly is not None),
-        "plan": "agy CLI",
+        "plan": plan or "local",
     }
 
 def _ag_extract_from_local_status(status):
@@ -1439,6 +1421,45 @@ def _ag_extract_from_local_status(status):
         "plan": plan,
     }
 
+def _ag_fetch_from_endpoint(port, csrf, plan=""):
+    """Query one local language_server port, preferring RetrieveUserQuotaSummary (5h+weekly)."""
+    try:
+        summary = _ag_call(port, "RetrieveUserQuotaSummary", csrf, payload={})
+        parsed = _ag_extract_from_quota_summary(summary, plan=plan)
+        if parsed:
+            return parsed
+    except Exception:
+        pass
+    try:
+        status = _ag_call(port, "GetUserStatus", csrf)
+        parsed = _ag_extract_from_local_status(status)
+        if parsed:
+            return parsed
+    except Exception:
+        pass
+    return None
+
+def fetch_antigravity_quota():
+    """Silently query Antigravity quota via daemon/*.json (2.34+) or legacy ps --csrf_token."""
+    for port, csrf, ls_ver in _ag_daemon_candidates():
+        plan = f"v{ls_ver}" if ls_ver else "local"
+        parsed = _ag_fetch_from_endpoint(port, csrf, plan=plan)
+        if parsed:
+            return parsed
+
+    csrf, pid = find_antigravity_server()
+    if not csrf or not pid:
+        return None
+    ports = ([_ag_conn["port"]] if _ag_conn["port"] else []) + \
+            [p for p in _ag_listen_ports(pid) if p != _ag_conn["port"]]
+    for port in ports:
+        parsed = _ag_fetch_from_endpoint(port, csrf)
+        if parsed:
+            _ag_conn["port"] = port
+            return parsed
+    _ag_conn["port"] = None
+    return None
+
 def _ag_mark_offline(needs_setup=False):
     ag = state["antigravity"]
     ag["available"] = False
@@ -1458,12 +1479,16 @@ def _ag_mark_offline(needs_setup=False):
     ag["resetsAt_gemini_weekly"] = ""
     ag["resetsAt_claude_weekly"] = ""
 
+# NOTE: Background polling must never invoke the `agy` CLI (`agy -p /usage`, etc.)
+# because `agy` cannot guarantee non-interactive / no-browser execution — when logged
+# out or expired, it launches Chrome to an Antigravity Google OAuth login page on every
+# poll cycle. Keep Antigravity auto-polling strictly silent via local RPC; when silent
+# reading isn't possible, stay OFFLINE (or needsSetup in manual/MAS mode).
 async def poll_antigravity_local():
-    """Poll Antigravity quota via local language_server RPC first, then `agy -p /usage` fallback."""
+    """Poll Antigravity quota silently via local language_server RPC only."""
     print("Starting Antigravity usage polling...")
     fail_count = 0
-    cadence = None
-    cadence_source = None
+    cadence = UsagePollCadence(initial_seconds=30)
     while True:
         revision = _config_revision
         try:
@@ -1476,16 +1501,13 @@ async def poll_antigravity_local():
                 port = app_config.get("antigravity_port", "").strip()
                 csrf = app_config.get("antigravity_csrf", "").strip()
                 if not port or not csrf:
+                    cadence.reset()
                     _ag_mark_offline(needs_setup=True)
                     await _wait_config_or_sleep(20.0)
                     continue
-                status = await asyncio.to_thread(_ag_call, port, "GetUserStatus", csrf)
-                parsed = _ag_extract_from_local_status(status)
+                parsed = await asyncio.to_thread(_ag_fetch_from_endpoint, port, csrf)
             else:
-                status = await asyncio.to_thread(fetch_antigravity_status)
-                parsed = _ag_extract_from_local_status(status) if status else None
-                if not parsed:
-                    parsed = await asyncio.to_thread(fetch_antigravity_usage_via_agy_cli)
+                parsed = await asyncio.to_thread(fetch_antigravity_quota)
 
             if revision != _config_revision:
                 continue
@@ -1545,11 +1567,6 @@ async def poll_antigravity_local():
                     state["antigravity"]["logs"].insert(0, {"time": timestamp, "msg": msg, "tokens": 0})
                     state["antigravity"]["logs"] = state["antigravity"]["logs"][:30]
 
-                if cadence is None or cadence_source != source:
-                    # Launching a CLI per sample is more expensive than querying a running server.
-                    cadence = (UsagePollCadence(minimum_seconds=30) if source == "agy"
-                               else UsagePollCadence(initial_seconds=30))
-                    cadence_source = source
                 fail_count = 0
                 await _wait_config_or_sleep(cadence.observe(
                     revision,
@@ -1565,7 +1582,7 @@ async def poll_antigravity_local():
             print(f"Error polling Antigravity: {e}")
             is_manual = (effective_data_mode() == "manual" or MAS_MODE)
             _ag_mark_offline(needs_setup=is_manual)
-        cadence = None
+        cadence.reset()
         fail_count += 1
         await _wait_config_or_sleep(5.0 if fail_count <= ANTIGRAVITY_FAST_RETRY_MAX else 20.0)
 

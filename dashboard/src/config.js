@@ -1,5 +1,5 @@
 export const IS_APP_STORE = import.meta.env.VITE_APP_STORE === 'true';
-export const APP_VERSION = '0.3.12';
+export const APP_VERSION = '0.3.14';
 
 export const CUSTOM_LABELS_STORAGE_KEY = 'aipulse_customLabels';
 
