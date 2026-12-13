@@ -1,0 +1,30 @@
+name: Feedback for a lifetime license
+description: Share genuine feedback. The first 100 genuine-feedback issues get a free lifetime personal license; stars are not required.
+title: "Feedback: "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for trying AI Usage Ball. The first 100 people who open an issue with genuine feedback get a free lifetime personal license. Stars are appreciated but not required. If you'd like one, just say so below.
+  - type: input
+    id: version
+    attributes:
+      label: Which app version are you using?
+      description: Shown in the app's menu or settings, e.g. 0.3.14.
+      placeholder: "0.3.14"
+  - type: checkboxes
+    id: quotas
+    attributes:
+      label: Which AI quotas do you mainly watch?
+      options:
+        - label: Claude
+        - label: Codex / ChatGPT
+        - label: Antigravity
+  - type: textarea
+    id: feedback
+    attributes:
+      label: What works well and what doesn't?
+      description: A bug, a missing feature, what confused you, or what you'd change. Mention here if you'd like a lifetime license.
+    validations:
+      required: true

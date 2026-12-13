@@ -21,9 +21,7 @@ brew trust aiusageball/aiusageball
 brew install --cask ai-usage-ball
 ```
 
-Every download includes a 30-day trial with no card required, and the first 100 users who try
-the app and share genuine product feedback can apply for a free lifetime
-personal license.
+Every download includes a 30-day trial with no card required. Early users get a free lifetime license: the first 100 people who try the app and [open a GitHub issue](https://github.com/aiusageball/ai-usage-ball/issues/new?template=feedback-license.yml) with genuine feedback (a bug, a missing feature, what confused you, what you'd change) get a lifetime personal license. Just mention in the issue that you'd like one. Stars are appreciated but never required.
 
 This repository is the full source, published so anyone can audit exactly what
 the app reads from your machine and how. It is source-available for
