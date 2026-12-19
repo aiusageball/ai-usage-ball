@@ -2,6 +2,11 @@
 
 All notable changes to AI Usage Ball are documented here.
 
+## [0.3.15] — 2026-12-19
+
+### Fixed
+- **Antigravity 2.42+ quota display.** Restored Gemini and Claude 5-hour and weekly readings on Antigravity 2.42+, where the local hub daemon moved from `httpsPort` to `httpPort` (`httpsPort: 0`). AI Usage Ball now supports both `httpsPort` and `httpPort` seamlessly for automatic local polling and manual port configuration.
+
 ## [0.3.14] — 2026-12-12
 
 ### Fixed

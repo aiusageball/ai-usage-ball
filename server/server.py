@@ -1215,8 +1215,8 @@ def _ag_listen_ports(pid):
 
 ANTIGRAVITY_DAEMON_DIR = os.path.expanduser("~/.gemini/antigravity/daemon")
 
-def _ag_call(port, endpoint, csrf, payload=None):
-    url = f"https://127.0.0.1:{port}/exa.language_server_pb.LanguageServerService/{endpoint}"
+def _ag_call(port, endpoint, csrf, payload=None, scheme="https"):
+    url = f"{scheme}://127.0.0.1:{port}/exa.language_server_pb.LanguageServerService/{endpoint}"
     if payload is None:
         payload = {"metadata": {"ideName": "antigravity", "extensionName": "antigravity",
                                 "locale": "en", "ideVersion": "unknown"}}
@@ -1226,7 +1226,10 @@ def _ag_call(port, endpoint, csrf, payload=None):
         "Connect-Protocol-Version": "1",
         "Content-Type": "application/json",
     })
-    with urllib.request.urlopen(req, timeout=6, context=_AG_SSL) as resp:
+    urlopen_kwargs = {"timeout": 6}
+    if scheme == "https":
+        urlopen_kwargs["context"] = _AG_SSL
+    with urllib.request.urlopen(req, **urlopen_kwargs) as resp:
         return json.loads(resp.read().decode())
 
 def _ag_is_daemon_process(pid) -> bool:
@@ -1250,7 +1253,7 @@ def _ag_is_daemon_process(pid) -> bool:
     )
 
 def _ag_daemon_candidates():
-    """Return [(https_port, csrf_token, ls_version)] for live Antigravity hubs."""
+    """Return [(scheme, port, csrf_token, ls_version)] for live Antigravity hubs."""
     hubs = []
     for path in glob.glob(os.path.join(ANTIGRAVITY_DAEMON_DIR, "hub_*.json")):
         try:
@@ -1263,12 +1266,24 @@ def _ag_daemon_candidates():
             continue
         if not isinstance(data, dict) or not _ag_is_daemon_process(data.get("pid")):
             continue
-        port = data.get("httpsPort")
         csrf = data.get("csrfToken")
-        if type(port) is int and 0 < port <= 65535 and isinstance(csrf, str) and csrf.strip():
-            hubs.append((info.st_mtime, port, csrf.strip(), str(data.get("lsVersion") or "").strip()))
+        if not isinstance(csrf, str) or not csrf.strip():
+            continue
+        endpoints = []
+        https_port = data.get("httpsPort")
+        if type(https_port) is int and 0 < https_port <= 65535:
+            endpoints.append(("https", https_port))
+        http_port = data.get("httpPort")
+        if type(http_port) is int and 0 < http_port <= 65535:
+            endpoints.append(("http", http_port))
+        if endpoints:
+            hubs.append((info.st_mtime, endpoints, csrf.strip(), str(data.get("lsVersion") or "").strip()))
     hubs.sort(key=lambda candidate: candidate[0], reverse=True)
-    return [(port, csrf, version) for _, port, csrf, version in hubs]
+    return [
+        (scheme, port, csrf, version)
+        for _, endpoints, csrf, version in hubs
+        for scheme, port in endpoints
+    ]
 
 def _ag_iso(rt):
     if rt in (None, ""):
@@ -1421,29 +1436,31 @@ def _ag_extract_from_local_status(status):
         "plan": plan,
     }
 
-def _ag_fetch_from_endpoint(port, csrf, plan=""):
+def _ag_fetch_from_endpoint(port, csrf, plan="", scheme=None):
     """Query one local language_server port, preferring RetrieveUserQuotaSummary (5h+weekly)."""
-    try:
-        summary = _ag_call(port, "RetrieveUserQuotaSummary", csrf, payload={})
-        parsed = _ag_extract_from_quota_summary(summary, plan=plan)
-        if parsed:
-            return parsed
-    except Exception:
-        pass
-    try:
-        status = _ag_call(port, "GetUserStatus", csrf)
-        parsed = _ag_extract_from_local_status(status)
-        if parsed:
-            return parsed
-    except Exception:
-        pass
+    schemes = (scheme,) if scheme else ("https", "http")
+    for s in schemes:
+        try:
+            summary = _ag_call(port, "RetrieveUserQuotaSummary", csrf, payload={}, scheme=s)
+            parsed = _ag_extract_from_quota_summary(summary, plan=plan)
+            if parsed:
+                return parsed
+        except Exception:
+            pass
+        try:
+            status = _ag_call(port, "GetUserStatus", csrf, scheme=s)
+            parsed = _ag_extract_from_local_status(status)
+            if parsed:
+                return parsed
+        except Exception:
+            pass
     return None
 
 def fetch_antigravity_quota():
     """Silently query Antigravity quota via daemon/*.json (2.34+) or legacy ps --csrf_token."""
-    for port, csrf, ls_ver in _ag_daemon_candidates():
+    for scheme, port, csrf, ls_ver in _ag_daemon_candidates():
         plan = f"v{ls_ver}" if ls_ver else "local"
-        parsed = _ag_fetch_from_endpoint(port, csrf, plan=plan)
+        parsed = _ag_fetch_from_endpoint(port, csrf, plan=plan, scheme=scheme)
         if parsed:
             return parsed
 
