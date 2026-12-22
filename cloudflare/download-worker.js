@@ -1,4 +1,5 @@
 const DMG = "https://github.com/aiusageball/ai-usage-ball/releases/latest/download/AI-Usage-Ball-site.dmg";
+const EXE = "https://github.com/aiusageball/ai-usage-ball/releases/latest/download/AI-Usage-Ball-x64-setup.exe";
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -31,17 +32,19 @@ export default {
         headers: { "content-type": "application/json", "cache-control": "no-store", "x-robots-tag": "noindex" },
       });
     }
-    if (path !== "/download") return fetch(request);
+    if (path !== "/download" && path !== "/download/windows") return fetch(request);
+    const isWin = path === "/download/windows" || /^(win|windows)$/i.test(url.searchParams.get("os") || "");
     let ref = (url.searchParams.get("ref") || "direct").toLowerCase().replace(/[^a-z0-9_-]/g, "").slice(0, 32);
     if (!ref) ref = "direct";
+    const statRef = isWin && !ref.endsWith("-win") ? `${ref.slice(0, 28)}-win` : ref;
     const bot = /bot|crawl|spider|slurp|preview|facebookexternalhit|curl\/|wget|python-requests/i.test(request.headers.get("user-agent") || "");
     if (request.method === "GET" && !bot) {
-      const key = `c:${new Date().toISOString().slice(0, 10)}:${ref}`;
+      const key = `c:${new Date().toISOString().slice(0, 10)}:${statRef}`;
       ctx.waitUntil((async () => {
         const n = parseInt((await env.DL.get(key)) || "0", 10);
         await env.DL.put(key, String(n + 1));
       })());
     }
-    return new Response(null, { status: 302, headers: { location: DMG, "cache-control": "no-store", "x-robots-tag": "noindex" } });
+    return new Response(null, { status: 302, headers: { location: isWin ? EXE : DMG, "cache-control": "no-store", "x-robots-tag": "noindex" } });
   },
 };

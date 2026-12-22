@@ -4,16 +4,16 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>AI Usage Ball — The beautiful desktop widget for AI usage limits</title>
-<meta name="description" content="A beautiful, glanceable macOS desktop widget for seeing how much Claude, Codex / ChatGPT, and Antigravity usage is left and when it resets. Try it free for 30 days, then A$9.99 once for a lifetime license." />
+<meta name="description" content="A beautiful, glanceable macOS and Windows desktop widget for seeing how much Claude, Codex / ChatGPT, and Antigravity usage is left and when it resets. Try it free for 30 days, then A$9.99 once for a lifetime license." />
 <link rel="canonical" href="https://aiusageball.com/" />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://aiusageball.com/" />
 <meta property="og:title" content="AI Usage Ball — Your AI limits, beautifully in sight" />
-<meta property="og:description" content="A beautiful, glanceable macOS widget for seeing Claude, Codex / ChatGPT, and Antigravity usage and reset times while you work." />
+<meta property="og:description" content="A beautiful, glanceable macOS and Windows widget for seeing Claude, Codex / ChatGPT, and Antigravity usage and reset times while you work." />
 <meta property="og:image" content="https://aiusageball.com/liquid-poster.png" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="AI Usage Ball — Your AI limits, beautifully in sight" />
-<meta name="twitter:description" content="A beautiful, glanceable macOS widget for seeing Claude, Codex / ChatGPT, and Antigravity usage and reset times while you work." />
+<meta name="twitter:description" content="A beautiful, glanceable macOS and Windows widget for seeing Claude, Codex / ChatGPT, and Antigravity usage and reset times while you work." />
 <meta name="twitter:image" content="https://aiusageball.com/liquid-poster.png" />
 <script type="application/ld+json">
 {
@@ -21,8 +21,8 @@
   "@type": "SoftwareApplication",
   "name": "AI Usage Ball",
   "applicationCategory": "DeveloperApplication",
-  "operatingSystem": "macOS 12 or later, Apple Silicon",
-  "description": "A beautiful, glanceable macOS desktop widget for seeing how much Claude, Codex / ChatGPT, and Antigravity usage is left and when it resets.",
+  "operatingSystem": "macOS 12 or later (Apple Silicon), Windows 10/11 (x64)",
+  "description": "A beautiful, glanceable macOS and Windows desktop widget for seeing how much Claude, Codex / ChatGPT, and Antigravity usage is left and when it resets.",
   "url": "https://aiusageball.com/",
   "downloadUrl": "https://github.com/aiusageball/ai-usage-ball/releases/latest/download/AI-Usage-Ball-site.dmg",
   "image": "https://aiusageball.com/liquid-poster.png",
@@ -316,14 +316,15 @@
 <header class="hero">
   <div class="hero-glow"></div>
   <div class="wrap">
-    <span class="badge"><span class="led"></span> macOS menu bar app · now with Antigravity</span>
+    <span class="badge"><span class="led"></span> macOS &amp; Windows desktop app · now with Antigravity</span>
     <h1>Know your AI limits<br><span class="grad">before they stop your flow.</span></h1>
-    <p class="lead">See how much quota you have <b>left</b>, not just what you have spent. <b>Antigravity</b>, <b>Claude</b>, and <b>Codex / ChatGPT</b> sit side by side as liquid orbs on your Mac, and the 30-day free trial shows all of them.</p>
+    <p class="lead">See how much quota you have <b>left</b>, not just what you have spent. <b>Antigravity</b>, <b>Claude</b>, and <b>Codex / ChatGPT</b> sit side by side as liquid orbs on your desktop, and the 30-day free trial shows all of them.</p>
     <div class="cta-row">
-      <a href="/download?ref=site" class="btn btn-primary" download>↓ Download free for macOS</a>
+      <a href="/download?ref=site" class="btn btn-primary" data-download-os="mac" download>↓ Download for macOS</a>
+      <a href="/download?os=win&ref=site" class="btn btn-ghost" data-download-os="win" download>↓ Download for Windows</a>
       <a href="https://github.com/aiusageball/ai-usage-ball" class="btn btn-ghost">View source on GitHub</a>
     </div>
-    <div class="trust-row"><span><b>macOS 12+</b></span><span><b>Apple Silicon</b></span><span><b>A$9.99 lifetime</b></span></div>
+    <div class="trust-row"><span><b>macOS 12+ (Apple Silicon)</b></span><span><b>Windows 10/11 (x64)</b></span><span><b>A$9.99 lifetime</b></span></div>
 
     <!-- ORBS -->
     <div class="orbs">
@@ -408,7 +409,7 @@
         <div class="orb-cap"><div class="nm">ANTIGRAVITY</div><div class="pc" style="color:var(--anti)">Gemini · Claude</div></div>
       </div>
     </div>
-    <p class="orb-context">Each gauge shows what is left and when that allowance resets. Leave it in the menu bar or on your desktop while you code.</p>
+    <p class="orb-context">Each gauge shows what is left and when that allowance resets. Leave it in the menu bar, system tray, or on your desktop while you code.</p>
   </div>
 </header>
 
@@ -419,7 +420,7 @@
       <div class="growth-head">
         <div>
           <div class="growth-live-badge"><span class="growth-live-dot" aria-hidden="true"></span> Live downloads · updated daily</div>
-          <h2 class="growth-title">Downloaded by more Mac developers every day.</h2>
+          <h2 class="growth-title">Downloaded by more developers every day.</h2>
           <p class="growth-sub">Cumulative website downloads and daily installs over time — tracked live from our download gateway.</p>
         </div>
         <div class="growth-stats">
@@ -469,14 +470,14 @@
     </div>
     <div class="features">
       <div class="card"><div class="ic">🔮</div><h3>Visible while you work</h3>
-        <p>Floating liquid gauges that stay on your desktop or in the menu bar. The liquid level is your remaining quota.</p></div>
+        <p>Floating liquid gauges that stay on your desktop, in the menu bar, or in the system tray. The liquid level is your remaining quota.</p></div>
       <div class="card"><div class="ic">⚡</div><h3>Three tools, one glance</h3>
         <p>Claude, Codex / ChatGPT, and Antigravity side by side, including session limits, weekly limits, and reset timers where available.</p></div>
-      <div class="card"><div class="ic">↻</div><h3>Refreshes from your Mac</h3>
+      <div class="card"><div class="ic">↻</div><h3>Refreshes locally</h3>
         <p>Reads usage from your existing signed-in sessions and refreshes it locally while you work.</p></div>
       <div class="card"><div class="ic">⌘</div><h3>Source available</h3>
-        <p>Inspect the readers and desktop code to see exactly what the app accesses on your Mac.</p></div>
-      <div class="card"><div class="ic">🔒</div><h3>Stays on your Mac</h3>
+        <p>Inspect the readers and desktop code to see exactly what the app accesses on your machine.</p></div>
+      <div class="card"><div class="ic">🔒</div><h3>Stays on your machine</h3>
         <p>Usage is read locally from your own sessions. Nothing is sent to any server but the providers' own.</p></div>
       <div class="card"><div class="ic">🎁</div><h3>Pay once</h3>
         <p>30 days free, then A$9.99 for a lifetime personal license. No subscription.</p></div>
@@ -493,7 +494,9 @@
     </div>
     <div class="faq">
       <details open><summary>How does it read my usage?</summary>
-        <p>It reads from the sessions already on your Mac (the same login your CLI / browser uses) and queries each provider's own usage endpoint locally. Your credentials never leave your machine and are never sent to us.</p></details>
+        <p>It reads from the sessions already on your machine (the same login your CLI / browser uses) and queries each provider's own usage endpoint locally. Your credentials never leave your machine and are never sent to us.</p></details>
+      <details><summary>Which operating systems are supported?</summary>
+        <p>macOS 12+ (Apple Silicon) and Windows 10/11 (64-bit), including automatic WSL2 detection for Claude, Codex, and Antigravity.</p></details>
       <details><summary>Which tools are supported?</summary>
         <p>Claude (Anthropic), Codex / ChatGPT (OpenAI) and Antigravity. Each orb shows remaining quota and the time until it resets.</p></details>
       <details><summary>Is it a subscription?</summary>
@@ -528,7 +531,7 @@
           <li>Automatic app updates</li>
           <li>Lifetime personal license</li>
         </ul>
-        <a href="/download?ref=site" class="btn btn-ghost" id="buy" download>Start the 30-day free trial</a>
+        <a href="/download?ref=site" class="btn btn-ghost" id="buy" data-download-os="auto" download>Start the 30-day free trial</a>
         <a href="https://aiusageball.lemonsqueezy.com/checkout/buy/c152b748-ebf0-45fc-8525-0df9afd9bc85" class="btn btn-primary" style="margin-top:10px">Buy lifetime license · A$9.99</a>
         <div class="cta-note" style="margin-top:14px">No card required for the trial.</div>
       </div>
@@ -557,12 +560,13 @@
     <div class="sec-head" style="margin-bottom:28px">
       <div class="eyebrow">Get it</div>
       <h2>Put your AI limits on your desktop</h2>
-      <p>macOS 12+ · Apple Silicon (M1 or later)</p>
+      <p>macOS 12+ (Apple Silicon) · Windows 10/11 (x64)</p>
     </div>
     <div class="cta-row">
-      <a href="/download?ref=site" class="btn btn-primary" download>↓ Download free trial for macOS</a>
+      <a href="/download?ref=site" class="btn btn-primary" data-download-os="mac" download>↓ Download for macOS (.dmg)</a>
+      <a href="/download?os=win&ref=site" class="btn btn-ghost" data-download-os="win" download>↓ Download for Windows (.exe)</a>
     </div>
-    <div class="privacy">🔒 Local usage reads · 30 days free, then A$9.99 lifetime</div>
+    <div class="privacy">🔒 Local usage reads · 30 days free, then A$9.99 lifetime · <a href="/changelog#v0.3.15" style="text-decoration:underline">v0.3.15 release notes</a></div>
   </div>
 </section>
 
@@ -699,11 +703,31 @@
 </script>
 <script>
   (function(){
+    var isWinVisitor = /Windows/i.test(navigator.userAgent);
     var raw = new URLSearchParams(location.search).get('ref') || '';
     var ref = raw.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 32);
+
+    if (isWinVisitor) {
+      document.querySelectorAll('a[data-download-os="mac"]').forEach(function(a){
+        a.classList.remove('btn-primary');
+        a.classList.add('btn-ghost');
+      });
+      document.querySelectorAll('a[data-download-os="win"]').forEach(function(a){
+        a.classList.remove('btn-ghost');
+        a.classList.add('btn-primary');
+      });
+      document.querySelectorAll('a[data-download-os="auto"]').forEach(function(a){
+        a.href = '/download?os=win&ref=' + encodeURIComponent(ref || 'site');
+      });
+    }
+
     if (!ref) return;
-    document.querySelectorAll('a[href="/download?ref=site"]').forEach(function(a){
-      a.href = '/download?ref=' + encodeURIComponent(ref);
+    document.querySelectorAll('a[data-download-os]').forEach(function(a){
+      var os = a.getAttribute('data-download-os');
+      var useWin = os === 'win' || (os === 'auto' && isWinVisitor);
+      a.href = useWin
+        ? '/download?os=win&ref=' + encodeURIComponent(ref)
+        : '/download?ref=' + encodeURIComponent(ref);
     });
   })();
 

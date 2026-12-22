@@ -14,3 +14,9 @@ zone_name = "aiusageball.com"
 [[routes]]
 pattern = "www.aiusageball.com/download*"
 zone_name = "aiusageball.com"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true

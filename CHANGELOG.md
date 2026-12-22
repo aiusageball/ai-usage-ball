@@ -2,7 +2,11 @@
 
 All notable changes to AI Usage Ball are documented here.
 
-## [0.3.15] — 2026-12-19
+## [0.3.15] — 2026-12-22
+
+### Added
+- **Windows PC support (Windows 10/11 + WSL2).** AI Usage Ball now runs natively on Windows (64-bit NSIS installer) with transparent floating desktop orbs, a Windows system tray menu, local Windows browser cookie discovery (Chrome / Edge / Brave), and automatic WSL2 detection for Claude, Codex, and Antigravity credentials and daemon endpoints.
+- **Pin-on-top toggle for desktop widgets.** Right-click any floating desktop orb to switch between **Pin on top** (always above app windows) and **Stick to desktop** (behind regular windows), remembered per orb.
 
 ### Fixed
 - **Antigravity 2.42+ quota display.** Restored Gemini and Claude 5-hour and weekly readings on Antigravity 2.42+, where the local hub daemon moved from `httpsPort` to `httpPort` (`httpsPort: 0`). AI Usage Ball now supports both `httpsPort` and `httpPort` seamlessly for automatic local polling and manual port configuration.

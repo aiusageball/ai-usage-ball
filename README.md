@@ -1,6 +1,6 @@
 # AI Usage Ball
 
-A source-available macOS desktop app that shows how much of your AI coding-tool
+A source-available macOS and Windows desktop app that shows how much of your AI coding-tool
 quota — Claude, Codex / ChatGPT, and Antigravity — you have left, as animated
 liquid gauges. Session limits, weekly limits, and reset countdowns, at a
 glance.
@@ -12,8 +12,9 @@ glance.
 
 <sub>Demo uses sample data and a time-lapse; the window-to-desktop fly-out is a demo effect.</sub>
 
-**Try the signed, notarized build (Apple Silicon, macOS 12+):** [Download for Apple Silicon](https://aiusageball.com/download?ref=readme)
-or [see the website](https://aiusageball.com/?ref=readme) for details. Or with Homebrew:
+**Try the latest release:** [Download for macOS (Apple Silicon, macOS 12+)](https://aiusageball.com/download?ref=readme) ·
+[Download for Windows (x64, Windows 10/11)](https://aiusageball.com/download?os=win&ref=readme) ·
+[see the website](https://aiusageball.com/?ref=readme) for details. On macOS, you can also install with Homebrew:
 
 ```bash
 brew tap aiusageball/aiusageball
@@ -93,6 +94,11 @@ Signing/notarizing requires your own Apple Developer identity (see
 `entitlements.plist` carries `disable-library-validation`, which the
 PyInstaller sidecar needs to load its embedded Python under a hardened
 runtime). Unsigned local builds work fine for development.
+
+**Building on Windows (x64 NSIS installer):**
+```powershell
+.\scripts\build_windows.ps1
+```
 
 ## License
 
