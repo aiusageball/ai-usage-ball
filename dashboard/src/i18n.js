@@ -157,6 +157,8 @@ export const TRANSLATIONS = {
 
     // Widget menu
     widgetOpenDashboard: '⤢ Open dashboard',
+    widgetPinTop: '📌 Pin on top',
+    widgetStickDesktop: '⬇ Stick to desktop',
     widgetRestartUpdate: '↻ Restart to update',
     widgetClose: '✕ Close widget',
     widgetUpdateTitle: 'Update ready — click to restart',
@@ -305,6 +307,8 @@ export const TRANSLATIONS = {
 
     // Widget menu
     widgetOpenDashboard: '⤢ 打开主面板',
+    widgetPinTop: '📌 置顶悬浮',
+    widgetStickDesktop: '⬇ 贴在桌面',
     widgetRestartUpdate: '↻ 重启以更新',
     widgetClose: '✕ 关闭悬浮球',
     widgetUpdateTitle: '新版本已就绪 — 点击重启',

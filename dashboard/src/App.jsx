@@ -80,7 +80,8 @@ const launchWidget = async (orbName) => {
   // side — comfortably past the update badge's corner too (10-23px) — versus
   // the earlier 225 guess, which left only 13px and clipped the orb.
   const widgetH = 270;
-  const rightInset = 166;   // gap from window's right edge to the screen edge
+  const isWin = /Windows/i.test(navigator.userAgent);
+  const rightInset = isWin ? 24 : 166;   // gap from window's right edge to the screen edge
   const topMargin = 30;     // y of the first (Claude) widget
   // Must be > widgetH — otherwise adjacent widgets' rectangular hit-test areas
   // overlap, and whichever one is topmost silently steals clicks meant for
@@ -106,6 +107,11 @@ const launchWidget = async (orbName) => {
     Math.max(availTop, availTop + screenH - widgetH),
   );
 
+  let pinTop = false;
+  try {
+    pinTop = window.localStorage.getItem(`widget-pin-top-${orbName}`) === 'true';
+  } catch (e) {}
+
   // Create new transparent widget window
   const ww = new WebviewWindow(label, {
     url: `widget.html?orb=${orbName}`,
@@ -114,9 +120,9 @@ const launchWidget = async (orbName) => {
     decorations: false,
     transparent: true,
     shadow: false,
-    // Keep widgets behind regular app windows, like desktop widgets.
-    alwaysOnTop: false,
-    alwaysOnBottom: true,
+    // Keep widgets behind regular app windows by default, like desktop widgets.
+    alwaysOnTop: pinTop,
+    alwaysOnBottom: !pinTop,
     skipTaskbar: true,
     focus: false,   // 关键:widget 弹出不抢焦点,主界面保持激活 → 能连续点每个球一次到位
     // alwaysOnBottom + focus:false means the widget is essentially always an
@@ -132,8 +138,8 @@ const launchWidget = async (orbName) => {
     // Apply the level again after native window creation. This also avoids a
     // stale floating level surviving while Tauri finishes creating the window.
     try {
-      await ww.setAlwaysOnTop(false);
-      await ww.setAlwaysOnBottom(true);
+      await ww.setAlwaysOnTop(pinTop);
+      await ww.setAlwaysOnBottom(!pinTop);
     } catch (e) {
       console.error('Failed to lower widget window level:', e);
     }
@@ -1762,8 +1768,9 @@ function App() {
     setShowSettings(true);
   };
 
+  const isWindowsHost = /Windows/i.test(navigator.userAgent);
   return (
-    <div className="pulse-desktop-environment">
+    <div className={`pulse-desktop-environment${isWindowsHost ? ' platform-windows' : ''}`}>
       {/* ── Trial-ended lock screen (direct distribution only) ── */}
       {!IS_APP_STORE && isExpired && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 6000, background: 'rgba(8,8,11,0.92)', backdropFilter: 'blur(16px)', WebkitBackdropFilter: 'blur(16px)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '14px', padding: '24px', textAlign: 'center' }}>

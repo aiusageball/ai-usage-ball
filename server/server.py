@@ -1,4 +1,11 @@
 import os
+import sys
+
+_HAS_CONSOLE = (sys.stdout is not None and sys.stderr is not None)
+if sys.stdout is None:
+    sys.stdout = open(os.devnull, "w", encoding="utf-8")
+if sys.stderr is None:
+    sys.stderr = open(os.devnull, "w", encoding="utf-8")
 import re
 import ssl
 import json
@@ -9,7 +16,10 @@ import subprocess
 import shutil
 import signal
 import select
-import pty
+try:
+    import pty
+except ImportError:
+    pty = None
 import glob
 import base64
 import math
@@ -26,6 +36,63 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, FileResponse, Response
 from pydantic import BaseModel
 
+IS_WINDOWS = sys.platform == "win32"
+_WIN_SUBPROCESS_KWARGS = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if IS_WINDOWS else {}
+
+
+def _app_data_dir(name: str) -> str:
+    if IS_WINDOWS:
+        base = os.environ.get("APPDATA") or os.path.expanduser("~")
+        return os.path.join(base, name)
+    return os.path.expanduser(f"~/Library/Application Support/{name}")
+
+
+_wsl_homes_cache = {"ts": 0.0, "dirs": []}
+
+
+def _wsl_home_dirs() -> list[str]:
+    """On Windows, discover /home/<user> directories inside installed WSL2 distros."""
+    if not IS_WINDOWS:
+        return []
+    now = time.monotonic()
+    if now - _wsl_homes_cache["ts"] < 60.0:
+        return list(_wsl_homes_cache["dirs"])
+    distros = []
+    try:
+        res = subprocess.run(
+            ["wsl.exe", "-l", "-q"],
+            capture_output=True,
+            timeout=3,
+            **_WIN_SUBPROCESS_KWARGS,
+        )
+        if res.returncode == 0 and res.stdout:
+            txt = res.stdout.decode("utf-16-le", errors="ignore").replace("\x00", "")
+            for line in txt.splitlines():
+                name = line.strip()
+                if name:
+                    distros.append(name)
+    except Exception:
+        pass
+    if not distros:
+        distros = ["Ubuntu-22.04", "Ubuntu-20.04", "Ubuntu"]
+    homes = []
+    for distro in distros:
+        home_root = rf"\\wsl.localhost\{distro}\home"
+        try:
+            if not os.path.isdir(home_root):
+                continue
+            for entry in os.listdir(home_root):
+                if entry in ("lost+found", ".", ".."):
+                    continue
+                full = os.path.join(home_root, entry)
+                if os.path.isdir(full):
+                    homes.append(full)
+        except OSError:
+            continue
+    _wsl_homes_cache["ts"] = now
+    _wsl_homes_cache["dirs"] = homes
+    return list(homes)
+
 # The Tauri shell selects a free local port and passes it here when the app is
 # packaged. The environment override remains useful for local development and
 # for running two instances to simulate Team View.
@@ -35,7 +102,7 @@ SERVER_PORT = int(os.environ.get("AIPULSE_PORT", "8000"))
 # It permanently disables local cookie/Keychain/process/app-support scanning.
 MAS_MODE = os.environ.get("AIPULSE_MAS") == "1"
 
-CONFIG_DIR = os.path.expanduser("~/Library/Application Support/AIUsageBall")
+CONFIG_DIR = _app_data_dir("AIUsageBall")
 CONFIG_FILE = os.path.join(CONFIG_DIR, "config.json")
 
 _DEFAULT_APP_CONFIG = {
@@ -525,7 +592,7 @@ _CLAUDE_WEB_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
                   "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36")
 
 def _chrome_cookie_files():
-    """Chrome cookie DB candidates on macOS, modern location first.
+    """Chrome/Chromium cookie DB candidates, modern location first.
 
     browser_cookie3 0.20.1 only knows the pre-2021 path
     (`Default/Cookies`) on macOS — it added `Network/Cookies` for Windows
@@ -534,15 +601,27 @@ def _chrome_cookie_files():
     which is exactly what surfaced as "Unable to read database file". So
     find the file ourselves and hand it to the library explicitly.
     """
-    import glob
     out = []
-    for channel in ("", " Beta", " Dev", " Canary"):
-        base = os.path.expanduser(f"~/Library/Application Support/Google/Chrome{channel}")
+    if IS_WINDOWS:
+        local_app = os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local")
+        bases = [
+            os.path.join(local_app, "Google", "Chrome", "User Data"),
+            os.path.join(local_app, "Google", "Chrome Beta", "User Data"),
+            os.path.join(local_app, "Google", "Chrome SxS", "User Data"),
+            os.path.join(local_app, "Microsoft", "Edge", "User Data"),
+            os.path.join(local_app, "BraveSoftware", "Brave-Browser", "User Data"),
+        ]
+    else:
+        bases = [
+            os.path.expanduser(f"~/Library/Application Support/Google/Chrome{channel}")
+            for channel in ("", " Beta", " Dev", " Canary")
+        ]
+    for base in bases:
         if not os.path.isdir(base):
             continue
         profiles = [os.path.join(base, "Default")] + sorted(glob.glob(os.path.join(base, "Profile *")))
         for pdir in profiles:
-            for rel in ("Network/Cookies", "Cookies"):
+            for rel in (os.path.join("Network", "Cookies"), "Cookies"):
                 p = os.path.join(pdir, rel)
                 if os.path.isfile(p):
                     out.append(p)
@@ -577,10 +656,14 @@ def _get_claude_sessionkey():
             diag[name] = f"{type(e).__name__}: {str(e)[:90]}"
         return None
 
-    # Chrome first, with explicit paths (see _chrome_cookie_files).
+    # Chrome/Edge/Brave first, with explicit paths (see _chrome_cookie_files).
     chrome_files = _chrome_cookie_files()
     for path in chrome_files:
-        short = path.split("/Application Support/Google/")[-1]
+        if "/Application Support/Google/" in path:
+            short = path.split("/Application Support/Google/")[-1]
+        else:
+            parts = path.replace("\\", "/").split("/")
+            short = "/".join(parts[-4:]) if len(parts) >= 4 else path
         # File-level probe so "Unable to read database file" can be told
         # apart: OS permission (errno), empty/stub file, or not sqlite at all.
         # Only size/errno/magic header are recorded — never file contents.
@@ -591,9 +674,16 @@ def _get_claude_sessionkey():
             diag[f"probe[{short}]"] = f"size={size} sqlite={'yes' if magic.startswith(b'SQLite format 3') else 'NO'}"
         except OSError as e:
             diag[f"probe[{short}]"] = f"open failed errno={e.errno} ({e.strerror})"
-            if e.errno == 1:  # EPERM: the OS said no, not the file's own mode bits
+            if not IS_WINDOWS and e.errno == 1:  # EPERM: the OS said no, not the file's own mode bits
                 _claude_needs_disk_access = True
-        key = _scan(f"chrome[{short}]", lambda p=path: browser_cookie3.chrome(cookie_file=p, domain_name="claude.ai"))
+        norm_lower = path.lower()
+        if IS_WINDOWS and "microsoft\\edge" in norm_lower:
+            loader = browser_cookie3.edge
+        elif IS_WINDOWS and "brave-browser" in norm_lower:
+            loader = browser_cookie3.brave
+        else:
+            loader = browser_cookie3.chrome
+        key = _scan(f"chrome[{short}]", lambda p=path, l=loader: l(cookie_file=p, domain_name="claude.ai"))
         if key:
             _claude_cookie_diag = diag
             _cached_claude_sessionkey = key
@@ -607,8 +697,12 @@ def _get_claude_sessionkey():
             _cached_claude_sessionkey = key
             return key
 
-    for loader in (browser_cookie3.safari, browser_cookie3.firefox,
-                   browser_cookie3.edge, browser_cookie3.brave):
+    extra_loaders = (
+        (browser_cookie3.firefox, browser_cookie3.edge, browser_cookie3.brave)
+        if IS_WINDOWS
+        else (browser_cookie3.safari, browser_cookie3.firefox, browser_cookie3.edge, browser_cookie3.brave)
+    )
+    for loader in extra_loaders:
         name = getattr(loader, "__name__", "?")
         key = _scan(name, lambda l=loader: l(domain_name="claude.ai"))
         if key:
@@ -693,20 +787,25 @@ def _read_oauth_credential():
         if best is None or exp_s > best[1]:
             best = (at, exp_s)
 
-    # 源 1:凭据文件
-    try:
-        with open(CLAUDE_CREDS_FILE) as f:
-            consider(f.read())
-    except Exception:
-        pass
+    # 源 1:凭据文件 (Windows 额外检查 WSL2 内的 ~/.claude/.credentials.json)
+    cred_paths = [CLAUDE_CREDS_FILE]
+    if IS_WINDOWS:
+        cred_paths.extend(os.path.join(h, ".claude", ".credentials.json") for h in _wsl_home_dirs())
+    for creds_path in cred_paths:
+        try:
+            with open(creds_path, "r", encoding="utf-8") as f:
+                consider(f.read())
+        except Exception:
+            pass
     # 源 2:macOS 钥匙串(新版 CLI 存这里)
-    try:
-        raw = subprocess.check_output(
-            ["security", "find-generic-password", "-s", CLAUDE_KEYCHAIN_SERVICE, "-w"],
-            stderr=subprocess.DEVNULL, timeout=10).decode().strip()
-        consider(raw)
-    except Exception:
-        pass
+    if sys.platform == "darwin":
+        try:
+            raw = subprocess.check_output(
+                ["security", "find-generic-password", "-s", CLAUDE_KEYCHAIN_SERVICE, "-w"],
+                stderr=subprocess.DEVNULL, timeout=10).decode().strip()
+            consider(raw)
+        except Exception:
+            pass
 
     return best if best else (None, 0.0)
 
@@ -722,13 +821,27 @@ CLAUDE_CLI_TOUCH_TIMEOUT_SEC = 14.0
 CLAUDE_CLI_TOUCH_COOLDOWN_SEC = 300.0        # 成功/无变化后 5 分钟内不再碰
 CLAUDE_CLI_TOUCH_COOLDOWN_LONG_SEC = 3600.0  # 连续多次白跑(链已吊销)→ 1 小时一次
 CLAUDE_CLI_TOUCH_FAILS_BEFORE_LONG = 3
-CLAUDE_CLI_PROBE_DIR = os.path.expanduser("~/Library/Application Support/AIUsageBall/claude-probe")
+CLAUDE_CLI_PROBE_DIR = os.path.join(CONFIG_DIR, "claude-probe")
 _claude_cli_touch_last = 0.0
 _claude_cli_touch_fails = 0
 _claude_cli_touch_note = ""   # 最近一次委托刷新的结果(只记状态,不记值),进 /api/stats
 
 def _find_claude_cli():
     """GUI app 的 PATH 里通常没有 ~/.local/bin 之类,所以除了 which 再看几个常见位置。"""
+    if IS_WINDOWS:
+        for name in ("claude", "claude.cmd", "claude.exe"):
+            found = shutil.which(name)
+            if found:
+                return found
+        appdata = os.environ.get("APPDATA", "")
+        home = os.path.expanduser("~")
+        for c in (
+            os.path.join(appdata, "npm", "claude.cmd"),
+            os.path.join(home, ".local", "bin", "claude.exe"),
+        ):
+            if os.path.isfile(c):
+                return c
+        return None
     found = shutil.which("claude")
     if found:
         return found
@@ -756,6 +869,9 @@ def _claude_cli_touch(reason):
     CLAUDE_CLI_TOUCH_FAILS_BEFORE_LONG 次(refresh_token 已被吊销的典型表现)后退到
     1 小时一次,免得每分钟拉起一个 node 进程空转。"""
     global _claude_cli_touch_last, _claude_cli_touch_fails, _claude_cli_touch_note
+    if pty is None:
+        _claude_cli_touch_note = "manual/browser auth on Windows"
+        return False
     now = time.time()
     cooldown = (CLAUDE_CLI_TOUCH_COOLDOWN_LONG_SEC
                 if _claude_cli_touch_fails >= CLAUDE_CLI_TOUCH_FAILS_BEFORE_LONG
@@ -1043,14 +1159,22 @@ CODEX_HOME = os.environ.get("CODEX_HOME", os.path.expanduser("~/.codex"))
 CODEX_AUTH_FILE = os.path.join(CODEX_HOME, "auth.json")
 
 def get_codex_auth():
-    """Returns (access_token, account_id) from ~/.codex/auth.json, or (None, None)."""
-    try:
-        with open(CODEX_AUTH_FILE) as f:
-            d = json.load(f)
-        toks = d.get("tokens") or {}
-        return toks.get("access_token"), toks.get("account_id")
-    except Exception:
-        return None, None
+    """Returns (access_token, account_id) from ~/.codex/auth.json (or WSL2 on Windows), or (None, None)."""
+    candidates = [CODEX_AUTH_FILE]
+    if IS_WINDOWS:
+        candidates.extend(os.path.join(h, ".codex", "auth.json") for h in _wsl_home_dirs())
+    for path in candidates:
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                d = json.load(f)
+            toks = d.get("tokens") or {}
+            at = toks.get("access_token")
+            acct = toks.get("account_id")
+            if at:
+                return at, acct
+        except Exception:
+            continue
+    return None, None
 
 def fetch_codex_usage(token, account_id):
     headers = {
@@ -1177,6 +1301,8 @@ _ag_conn = {"port": None}  # cache the working connect port between polls
 
 def find_antigravity_server():
     """Return (csrf_token, pid) of the running Antigravity language server, else (None, None)."""
+    if IS_WINDOWS:
+        return None, None
     try:
         out = subprocess.run(
             ["ps", "-ax", "-o", "pid=,command="], capture_output=True, text=True, timeout=10
@@ -1193,6 +1319,8 @@ def find_antigravity_server():
     return None, None
 
 def _ag_listen_ports(pid):
+    if IS_WINDOWS:
+        return []
     try:
         # -a ANDs the filters together (lsof's default is OR!) — without it,
         # "-p <pid> -iTCP -sTCP:LISTEN" returns every listening port on the
@@ -1215,7 +1343,7 @@ def _ag_listen_ports(pid):
 
 ANTIGRAVITY_DAEMON_DIR = os.path.expanduser("~/.gemini/antigravity/daemon")
 
-def _ag_call(port, endpoint, csrf, payload=None, scheme="https"):
+def _ag_call(port, endpoint, csrf, payload=None, *, scheme="https", timeout=6):
     url = f"{scheme}://127.0.0.1:{port}/exa.language_server_pb.LanguageServerService/{endpoint}"
     if payload is None:
         payload = {"metadata": {"ideName": "antigravity", "extensionName": "antigravity",
@@ -1226,14 +1354,16 @@ def _ag_call(port, endpoint, csrf, payload=None, scheme="https"):
         "Connect-Protocol-Version": "1",
         "Content-Type": "application/json",
     })
-    urlopen_kwargs = {"timeout": 6}
+    open_kwargs = {"timeout": timeout}
     if scheme == "https":
-        urlopen_kwargs["context"] = _AG_SSL
-    with urllib.request.urlopen(req, **urlopen_kwargs) as resp:
+        open_kwargs["context"] = _AG_SSL
+    with urllib.request.urlopen(req, **open_kwargs) as resp:
         return json.loads(resp.read().decode())
 
 def _ag_is_daemon_process(pid) -> bool:
     """Verify the hub entry belongs to a live language server owned by this user."""
+    if IS_WINDOWS:
+        return True
     if type(pid) is not int or pid <= 0:
         return False
     try:
@@ -1255,29 +1385,35 @@ def _ag_is_daemon_process(pid) -> bool:
 def _ag_daemon_candidates():
     """Return [(scheme, port, csrf_token, ls_version)] for live Antigravity hubs."""
     hubs = []
-    for path in glob.glob(os.path.join(ANTIGRAVITY_DAEMON_DIR, "hub_*.json")):
-        try:
-            with open(path, "r", encoding="utf-8") as fh:
-                info = os.fstat(fh.fileno())
-                if info.st_uid != os.getuid() or info.st_mode & 0o077:
-                    continue
-                data = json.load(fh)
-        except (OSError, ValueError):
-            continue
-        if not isinstance(data, dict) or not _ag_is_daemon_process(data.get("pid")):
-            continue
-        csrf = data.get("csrfToken")
-        if not isinstance(csrf, str) or not csrf.strip():
-            continue
-        endpoints = []
-        https_port = data.get("httpsPort")
-        if type(https_port) is int and 0 < https_port <= 65535:
-            endpoints.append(("https", https_port))
-        http_port = data.get("httpPort")
-        if type(http_port) is int and 0 < http_port <= 65535:
-            endpoints.append(("http", http_port))
-        if endpoints:
-            hubs.append((info.st_mtime, endpoints, csrf.strip(), str(data.get("lsVersion") or "").strip()))
+    daemon_dirs = [ANTIGRAVITY_DAEMON_DIR]
+    if IS_WINDOWS:
+        daemon_dirs.extend(os.path.join(h, ".gemini", "antigravity", "daemon") for h in _wsl_home_dirs())
+    for ddir in daemon_dirs:
+        for path in glob.glob(os.path.join(ddir, "hub_*.json")):
+            try:
+                with open(path, "r", encoding="utf-8") as fh:
+                    info = os.fstat(fh.fileno())
+                    if not IS_WINDOWS and (info.st_uid != os.getuid() or info.st_mode & 0o077):
+                        continue
+                    data = json.load(fh)
+            except (OSError, ValueError):
+                continue
+            if not isinstance(data, dict):
+                continue
+            if not IS_WINDOWS and not _ag_is_daemon_process(data.get("pid")):
+                continue
+            csrf = data.get("csrfToken")
+            if not isinstance(csrf, str) or not csrf.strip():
+                continue
+            endpoints = []
+            https_port = data.get("httpsPort")
+            if type(https_port) is int and 0 < https_port <= 65535:
+                endpoints.append(("https", https_port))
+            http_port = data.get("httpPort")
+            if type(http_port) is int and 0 < http_port <= 65535:
+                endpoints.append(("http", http_port))
+            if endpoints:
+                hubs.append((info.st_mtime, endpoints, csrf.strip(), str(data.get("lsVersion") or "").strip()))
     hubs.sort(key=lambda candidate: candidate[0], reverse=True)
     return [
         (scheme, port, csrf, version)
@@ -1438,17 +1574,18 @@ def _ag_extract_from_local_status(status):
 
 def _ag_fetch_from_endpoint(port, csrf, plan="", scheme=None):
     """Query one local language_server port, preferring RetrieveUserQuotaSummary (5h+weekly)."""
+    timeout = 2.5 if IS_WINDOWS else 6
     schemes = (scheme,) if scheme else ("https", "http")
     for s in schemes:
         try:
-            summary = _ag_call(port, "RetrieveUserQuotaSummary", csrf, payload={}, scheme=s)
+            summary = _ag_call(port, "RetrieveUserQuotaSummary", csrf, payload={}, scheme=s, timeout=timeout)
             parsed = _ag_extract_from_quota_summary(summary, plan=plan)
             if parsed:
                 return parsed
         except Exception:
             pass
         try:
-            status = _ag_call(port, "GetUserStatus", csrf, scheme=s)
+            status = _ag_call(port, "GetUserStatus", csrf, scheme=s, timeout=timeout)
             parsed = _ag_extract_from_local_status(status)
             if parsed:
                 return parsed
@@ -1604,7 +1741,7 @@ async def poll_antigravity_local():
         await _wait_config_or_sleep(5.0 if fail_count <= ANTIGRAVITY_FAST_RETRY_MAX else 20.0)
 
 # ── Grok: real usage via Grok Bot local persistence (sand-client-persistence) ──
-GROK_PERSISTENCE_DIR = os.path.expanduser("~/Library/Application Support/Grok Bot/sand-client-persistence")
+GROK_PERSISTENCE_DIR = os.path.join(_app_data_dir("Grok Bot"), "sand-client-persistence")
 # A weekly reading older than this can't describe the current window, even if
 # its own reset/expiry fields are missing or odd.
 GROK_MAX_READING_AGE_MS = 8 * 24 * 3600 * 1000
@@ -2071,8 +2208,9 @@ def set_team_pins(body: TeamPinsBody, request: Request):
     return {"ok": True, "count": len(_team_pinned)}
 
 _VIDEO_CANDIDATES = [
-    os.path.join(os.path.dirname(__file__), "liquid-loop.mp4"),  # sibling copy (e.g. App Support)
-    os.path.join(os.path.dirname(__file__), "..", "dashboard", "public", "liquid-loop.mp4"),
+    *([os.path.join(sys._MEIPASS, "liquid-loop.mp4")] if getattr(sys, "_MEIPASS", None) else []),
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "liquid-loop.mp4"),  # sibling copy (e.g. App Support)
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dashboard", "public", "liquid-loop.mp4"),
 ]
 VIDEO_PATH = os.environ.get(
     "AIPULSE_VIDEO",
@@ -2306,4 +2444,7 @@ if __name__ == "__main__":
     import uvicorn
     # timeout_graceful_shutdown: 被关闭时最多等 5 秒就强制退出,避免长连接(SSE)
     # 把进程卡在"半关闭"状态变成僵尸(监听口已关、却还吊着旧连接推冻结数据)。
-    uvicorn.run(app, host="0.0.0.0", port=SERVER_PORT, timeout_graceful_shutdown=5)
+    uvicorn_kwargs = {"host": "0.0.0.0", "port": SERVER_PORT, "timeout_graceful_shutdown": 5}
+    if not _HAS_CONSOLE:
+        uvicorn_kwargs["log_config"] = None
+    uvicorn.run(app, **uvicorn_kwargs)

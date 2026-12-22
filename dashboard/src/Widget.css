@@ -175,8 +175,8 @@ html, body, #widget-root {
    a black box inside the orb (the dark main window hides it, the transparent
    widget doesn't). Feather it into a circle so only the liquid remains. */
 .widget-container .video-blob {
-  -webkit-mask-image: radial-gradient(circle, #000 60%, transparent 78%);
-  mask-image: radial-gradient(circle, #000 60%, transparent 78%);
+  -webkit-mask-image: radial-gradient(circle closest-side at center, #000 0%, #000 64%, transparent 78%);
+  mask-image: radial-gradient(circle closest-side at center, #000 0%, #000 64%, transparent 78%);
 }
 
 /* Drop the heavy outer drop-shadow (base + hover). On the dark main window it's

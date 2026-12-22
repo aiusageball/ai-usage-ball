@@ -121,6 +121,10 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.02);
 }
 
+.platform-windows .popover-header-section {
+  padding-left: 20px;
+}
+
 .popover-title-group {
   display: flex;
   align-items: center;
@@ -426,6 +430,9 @@ body.egg-mode .spheres-grid { opacity: 0 !important; pointer-events: none; }
   width: 140%;
   height: 140%;
   object-fit: cover;
+  border-radius: 50%;
+  -webkit-mask-image: radial-gradient(circle closest-side at center, #000 0%, #000 64%, transparent 78%);
+  mask-image: radial-gradient(circle closest-side at center, #000 0%, #000 64%, transparent 78%);
   transform-origin: center center;
   transition: transform 1.5s cubic-bezier(0.4, 0, 0.2, 1), opacity 1.5s cubic-bezier(0.4, 0, 0.2, 1);
   will-change: transform, opacity;

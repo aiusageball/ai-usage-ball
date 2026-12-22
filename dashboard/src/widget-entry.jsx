@@ -750,6 +750,35 @@ function WidgetApp() {
     } catch (err) {}
   };
 
+  // ── Pin-level toggle (alwaysOnBottom vs alwaysOnTop), persisted per orb ──
+  const pinStorageKey = `widget-pin-top-${orbType}`;
+  const [pinnedTop, setPinnedTop] = useState(() => {
+    try { return window.localStorage.getItem(pinStorageKey) === 'true'; } catch { return false; }
+  });
+
+  useEffect(() => {
+    const win = getCurrentWindow();
+    (async () => {
+      try {
+        await win.setAlwaysOnTop(pinnedTop);
+        await win.setAlwaysOnBottom(!pinnedTop);
+      } catch (e) {}
+    })();
+  }, [pinnedTop]);
+
+  const togglePinTop = async (e) => {
+    e.stopPropagation();
+    const next = !pinnedTop;
+    setPinnedTop(next);
+    try { window.localStorage.setItem(pinStorageKey, String(next)); } catch {}
+    try {
+      const win = getCurrentWindow();
+      await win.setAlwaysOnTop(next);
+      await win.setAlwaysOnBottom(!next);
+    } catch (err) {}
+    setMenu(null);
+  };
+
   // ── Right-click context menu state ──
   const [menu, setMenu] = useState(null);
   useEffect(() => {
@@ -859,7 +888,7 @@ function WidgetApp() {
     // Keep the menu fully inside the small widget window (the OS clips anything
     // past the window bounds), nudging it in when right-clicking near an edge.
     const menuW = 170;
-    const menuH = 84;
+    const menuH = 120;
     const x = Math.max(6, Math.min(e.clientX, window.innerWidth - menuW - 6));
     const y = Math.max(6, Math.min(e.clientY, window.innerHeight - menuH - 6));
     setMenu({ x, y });
@@ -929,6 +958,7 @@ function WidgetApp() {
           style={{ left: menu.x, top: menu.y }}
         >
           <button onClick={reopenMain}>{t.widgetOpenDashboard}</button>
+          <button onClick={togglePinTop}>{pinnedTop ? t.widgetStickDesktop : t.widgetPinTop}</button>
           {!IS_APP_STORE && updateReady && <button onClick={restartForUpdate}>{t.widgetRestartUpdate}</button>}
           <button className="danger" onClick={closeWidget}>{t.widgetClose}</button>
         </div>
